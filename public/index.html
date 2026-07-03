@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fayetteville Events — Your Day-by-Day Guide</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="/styles.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="#/">
+        <span class="brand-mark">F</span>
+        <span class="brand-text">
+          <strong>Fayetteville Events</strong>
+          <small>Your day-by-day guide to NWA</small>
+        </span>
+      </a>
+      <div class="header-actions">
+        <label class="date-jump">
+          <span>Jump to a date</span>
+          <input type="date" id="dateJump" />
+        </label>
+        <button class="btn btn-ghost" id="todayBtn">Today</button>
+        <button class="btn btn-ghost" id="myListBtn">★ My List</button>
+        <button class="btn btn-primary" id="authBtn">Sign in</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="app" class="container"></main>
+
+  <footer class="site-footer">
+    <p>Events pulled live from the <a href="https://calendars.uark.edu" target="_blank" rel="noopener">University of Arkansas Calendar</a>,
+      the <a href="https://www.fayetteville-ar.gov/Calendar.aspx" target="_blank" rel="noopener">City of Fayetteville Calendar</a>,
+      <a href="https://www.eventbrite.com/d/ar--fayetteville/events/" target="_blank" rel="noopener">Eventbrite Fayetteville</a>,
+      and <a href="https://www.meetup.com/find/?location=us--ar--Fayetteville&source=EVENTS" target="_blank" rel="noopener">Meetup</a>.
+      Descriptions come straight from each event's own listing. More sources coming.</p>
+    <p>Reviews require a check-in at the event — that's how we keep them honest.</p>
+  </footer>
+
+  <div id="modalRoot"></div>
+  <div id="toast" class="toast" hidden></div>
+  <script src="/app.js"></script>
+</body>
+</html>
