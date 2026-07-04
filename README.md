@@ -13,9 +13,17 @@ npm start          # http://localhost:4180
 
 ## What it does
 
+- **Home landing page** — a Fayetteville-proud hero banner with browse tabs underneath
+  (Everything / Razorbacks / Free Attendance / Buy Tickets / Local Hosted / Concerts /
+  Family Friendly) so visitors can browse by vibe instead of scrolling one long feed.
+  Tabs are powered by per-event tags computed in `lib/tags.js`; each tab looks ahead an
+  appropriate window (e.g. Razorbacks looks months out to catch football season).
 - **Calendar-first browsing** — a month grid shows how many events each day has; click
   any day (or use "Jump to a date" in the header) to open that day's events page.
 - **Live event data** — events are pulled fresh every 30 minutes from real local sources:
+  - Arkansas Razorbacks Athletics (official per-sport schedule pages) — all home games
+    and meets in Fayetteville: football, basketball, baseball, softball, soccer,
+    volleyball, gymnastics, and track & field, with venue coordinates and ticket links
   - University of Arkansas Calendar (Localist API) — campus + community events, with
     photos, venues, and categories
   - City of Fayetteville official calendar (RSS) — council meetings, city events, holidays

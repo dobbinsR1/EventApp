@@ -65,6 +65,47 @@ button { font-family: inherit; }
 .btn-lg { padding: 12px 22px; font-size: 15px; border-radius: 12px; }
 .btn:disabled { opacity: .5; cursor: not-allowed; }
 
+/* Home hero */
+.hero {
+  margin: -24px -20px 0;
+  background:
+    radial-gradient(ellipse 120% 60% at 20% 115%, rgba(35,31,28,.38), transparent 60%),
+    radial-gradient(ellipse 90% 50% at 85% 118%, rgba(35,31,28,.28), transparent 55%),
+    linear-gradient(160deg, #7a1a29 0%, var(--accent) 45%, #b8384e 100%);
+  color: #fff;
+  padding: 64px 24px 72px;
+  text-align: center;
+}
+.hero-inner { max-width: 720px; margin: 0 auto; }
+.hero-kicker {
+  text-transform: uppercase; letter-spacing: .22em; font-size: 12px; font-weight: 700;
+  color: #f3cdd4; margin: 0 0 14px;
+}
+.hero h1 { font-size: clamp(30px, 5vw, 46px); line-height: 1.12; margin-bottom: 16px; color: #fff; }
+.hero-sub { font-size: 16px; line-height: 1.6; color: #fbe9ec; margin: 0 auto 26px; max-width: 620px; }
+.hero-actions { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+.btn-hero { background: #fff; color: var(--accent); padding: 13px 26px; font-size: 15px; border-radius: 12px; font-weight: 700; }
+.btn-hero:hover { background: var(--accent-soft); }
+.btn-hero-ghost {
+  background: transparent; color: #fff; border: 1.5px solid rgba(255,255,255,.65);
+  padding: 13px 26px; font-size: 15px; border-radius: 12px; font-weight: 700;
+}
+.btn-hero-ghost:hover { border-color: #fff; background: rgba(255,255,255,.1); }
+
+/* Home tabs */
+.home-tabs {
+  display: flex; gap: 8px; overflow-x: auto; padding: 16px 4px 4px; margin: 0 0 10px;
+  scrollbar-width: none; position: sticky; top: 67px; background: var(--bg); z-index: 30;
+}
+.home-tabs::-webkit-scrollbar { display: none; }
+.home-tab {
+  border: 1px solid var(--line); background: var(--surface); color: var(--ink);
+  border-radius: 999px; padding: 9px 18px; font-size: 14px; font-weight: 600;
+  cursor: pointer; white-space: nowrap; transition: all .15s;
+}
+.home-tab:hover { border-color: var(--accent); color: var(--accent); }
+.home-tab.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+
 /* Month view */
 .month-head { display: flex; align-items: center; justify-content: space-between; margin: 8px 0 18px; }
 .month-head h1 { font-size: 32px; }

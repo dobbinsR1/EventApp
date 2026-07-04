@@ -66,7 +66,7 @@ function route() {
   if ((m = hash.match(/^#\/map\/(\d{4}-\d{2}-\d{2})/))) return renderMap(m[1]);
   if ((m = hash.match(/^#\/month\/(\d{4}-\d{2})/))) return renderMonth(m[1]);
   if (hash.startsWith('#/mylist')) return renderMyList();
-  return renderMonth(todayStr().slice(0, 7));
+  return renderHome();
 }
 window.addEventListener('hashchange', route);
 
@@ -232,7 +232,16 @@ function renderEventList() {
     return;
   }
 
-  list.innerHTML = filtered.map((e) => `
+  list.innerHTML = filtered.map(eventCardHtml).join('');
+
+  list.querySelectorAll('.event-card').forEach((card) => {
+    card.onclick = () => openEventModal(card.dataset.id);
+  });
+  bindSaveButtons(list);
+}
+
+function eventCardHtml(e) {
+  return `
     <article class="event-card" data-id="${esc(e.id)}">
       <div class="event-photo" ${e.photoUrl ? `style="background-image:url('${esc(e.photoUrl)}')"` : ''}>${e.photoUrl ? '' : esc(e.title[0] || 'F')}</div>
       <div class="event-body">
@@ -256,12 +265,69 @@ function renderEventList() {
           </div>
         </div>
       </div>
-    </article>`).join('');
+    </article>`;
+}
 
-  list.querySelectorAll('.event-card').forEach((card) => {
+// ---------- home page ----------
+
+let homeTab = 'all';
+
+async function renderHome() {
+  app.innerHTML = `
+    <section class="hero">
+      <div class="hero-inner">
+        <p class="hero-kicker">Fayetteville, Arkansas</p>
+        <h1>Every day has a story here.<br>Find yours.</h1>
+        <p class="hero-sub">From Razorback game days to Gulley Park concert nights, farmers-market mornings
+        to Dickson Street after dark — every event in town, on one calendar, reviewed by the neighbors
+        who actually went.</p>
+        <div class="hero-actions">
+          <button class="btn btn-hero" id="heroToday">What's on today</button>
+          <button class="btn btn-hero-ghost" id="heroCal">Browse the calendar</button>
+        </div>
+      </div>
+    </section>
+    <nav class="home-tabs" id="homeTabs"></nav>
+    <div id="homeFeed"><div class="loading">Loading what's happening…</div></div>`;
+
+  document.getElementById('heroToday').onclick = () => navigate(`#/day/${todayStr()}`);
+  document.getElementById('heroCal').onclick = () => navigate(`#/month/${todayStr().slice(0, 7)}`);
+  await loadHomeTab(homeTab);
+}
+
+async function loadHomeTab(tag) {
+  homeTab = tag;
+  const feed = document.getElementById('homeFeed');
+  feed.innerHTML = `<div class="loading">Loading what's happening…</div>`;
+  let data;
+  try { data = await api(`/api/upcoming${tag === 'all' ? '' : `?tag=${tag}`}`); }
+  catch (e) { toast(e.message); return; }
+  mySaves = new Set(data.mySaves || []);
+
+  const tabs = [{ tag: 'all', label: '📅 Everything' }, ...data.tabs];
+  document.getElementById('homeTabs').innerHTML = tabs.map((t) =>
+    `<button class="home-tab${t.tag === tag ? ' active' : ''}" data-tab="${t.tag}">${t.label}</button>`).join('');
+  document.querySelectorAll('.home-tab').forEach((b) => { b.onclick = () => loadHomeTab(b.dataset.tab); });
+
+  if (!data.events.length) {
+    feed.innerHTML = `
+      <div class="empty-day">
+        <h3>Nothing in this window yet</h3>
+        <p>Check the <a href="#/month/${todayStr().slice(0, 7)}">full calendar</a> — or try another tab.</p>
+      </div>`;
+    return;
+  }
+
+  const byDate = {};
+  for (const e of data.events) (byDate[e.date] ??= []).push(e);
+  feed.innerHTML = Object.entries(byDate).map(([date, evs]) => `
+    <h2 class="list-date"><a href="#/day/${date}">${fmtDateLong(date)}</a></h2>
+    <div class="event-list">${evs.map(eventCardHtml).join('')}</div>`).join('');
+
+  feed.querySelectorAll('.event-card').forEach((card) => {
     card.onclick = () => openEventModal(card.dataset.id);
   });
-  bindSaveButtons(list);
+  bindSaveButtons(feed);
 }
 
 // ---------- map view ----------

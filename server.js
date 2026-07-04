@@ -4,7 +4,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { db, rowToEvent } from './lib/db.js';
 import { startSyncLoop, status as syncStatus } from './lib/aggregator.js';
-import { distanceMeters } from './lib/util.js';
+import { distanceMeters, localDateStr } from './lib/util.js';
+import { computeTags, TAB_DEFS } from './lib/tags.js';
 
 const app = express();
 const PORT = process.env.PORT || 4180;
@@ -115,6 +116,30 @@ app.get('/api/events', (req, res) => {
     ? db.prepare(`SELECT instance_id FROM saves WHERE user_id = ?`).all(user.id).map((r) => r.instance_id)
     : [];
   res.json({ date, events, mySaves });
+});
+
+// Home-page feed: upcoming events, optionally filtered to a browse tab.
+app.get('/api/upcoming', (req, res) => {
+  const tag = String(req.query.tag || '');
+  const def = TAB_DEFS.find((d) => d.tag === tag);
+  const days = Math.min(Number(req.query.days) || def?.horizonDays || 14, 366);
+  const today = localDateStr();
+  const until = localDateStr(new Date(Date.now() + days * 86400e3));
+  const rows = db.prepare(`
+    SELECT * FROM events WHERE date >= ? AND date <= ?
+    ORDER BY date ASC, all_day DESC, start_iso ASC, title ASC
+  `).all(today, until);
+  let events = rows.map(rowToEvent);
+  for (const e of events) e.tags = computeTags(e);
+  if (def) events = events.filter((e) => e.tags.includes(tag));
+  events = events.slice(0, 80);
+  const summaries = reviewSummaries([...new Set(events.map((e) => e.eventKey))]);
+  for (const e of events) e.reviews = summaries[e.eventKey] || { count: 0, avg: null };
+  const user = currentUser(req);
+  const mySaves = user
+    ? db.prepare(`SELECT instance_id FROM saves WHERE user_id = ?`).all(user.id).map((r) => r.instance_id)
+    : [];
+  res.json({ events, mySaves, tabs: TAB_DEFS.map(({ tag: t, label }) => ({ tag: t, label })) });
 });
 
 app.get('/api/days', (req, res) => {
