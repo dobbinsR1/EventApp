@@ -132,7 +132,8 @@ app.get('/api/upcoming', (req, res) => {
   let events = rows.map(rowToEvent);
   for (const e of events) e.tags = computeTags(e);
   if (def) events = events.filter((e) => e.tags.includes(tag));
-  events = events.slice(0, 80);
+  const limit = Math.min(Number(req.query.limit) || 80, 500);
+  events = events.slice(0, limit);
   const summaries = reviewSummaries([...new Set(events.map((e) => e.eventKey))]);
   for (const e of events) e.reviews = summaries[e.eventKey] || { count: 0, avg: null };
   const user = currentUser(req);
@@ -189,7 +190,10 @@ app.get('/api/saves', (req, res) => {
   `).all(user.id);
   const events = rows.map(rowToEvent);
   const summaries = reviewSummaries([...new Set(events.map((e) => e.eventKey))]);
-  for (const e of events) e.reviews = summaries[e.eventKey] || { count: 0, avg: null };
+  for (const e of events) {
+    e.reviews = summaries[e.eventKey] || { count: 0, avg: null };
+    e.tags = computeTags(e);
+  }
   res.json({ events });
 });
 

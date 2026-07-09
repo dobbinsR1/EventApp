@@ -14,20 +14,18 @@
   <header class="site-header">
     <div class="header-inner">
       <a class="brand" href="#/">
-        <span class="brand-mark">F</span>
-        <span class="brand-text">
-          <strong>Fayetteville Events</strong>
-          <small>Your day-by-day guide to NWA</small>
-        </span>
+        <strong class="brand-word">Fayetteville Events</strong>
+        <small class="brand-est">Est. in the Ozarks</small>
       </a>
       <div class="header-actions">
-        <label class="date-jump">
-          <span>Jump to a date</span>
-          <input type="date" id="dateJump" />
-        </label>
+        <span class="search-wrap">
+          <input class="header-search" id="headerSearch" placeholder="Search events, trails, teams…" autocomplete="off" />
+          <div class="search-pop" id="searchPop" hidden></div>
+        </span>
         <button class="btn btn-ghost" id="todayBtn">Today</button>
-        <button class="btn btn-ghost" id="myListBtn">★ My List</button>
-        <button class="btn btn-primary" id="authBtn">Sign in</button>
+        <button class="btn btn-ghost" id="calBtn" title="Browse the month calendar">📅</button>
+        <button class="btn btn-ghost btn-mylist" id="myListBtn">★ My List</button>
+        <span id="authArea"></span>
       </div>
     </div>
   </header>
@@ -35,13 +33,7 @@
   <main id="app" class="container"></main>
 
   <footer class="site-footer">
-    <p>Events pulled live from <a href="https://arkansasrazorbacks.com" target="_blank" rel="noopener">Arkansas Razorbacks Athletics</a>,
-      the <a href="https://calendars.uark.edu" target="_blank" rel="noopener">University of Arkansas Calendar</a>,
-      the <a href="https://www.fayetteville-ar.gov/Calendar.aspx" target="_blank" rel="noopener">City of Fayetteville Calendar</a>,
-      <a href="https://www.eventbrite.com/d/ar--fayetteville/events/" target="_blank" rel="noopener">Eventbrite Fayetteville</a>,
-      and <a href="https://www.meetup.com/find/?location=us--ar--Fayetteville&source=EVENTS" target="_blank" rel="noopener">Meetup</a>.
-      Descriptions come straight from each event's own listing. More sources coming.</p>
-    <p>Reviews require a check-in at the event — that's how we keep them honest.</p>
+    <p>Live from Razorbacks Athletics · U of A Calendar · City of Fayetteville · Eventbrite · Meetup — reviews come from checked-in attendees only</p>
   </footer>
 
   <div id="modalRoot"></div>

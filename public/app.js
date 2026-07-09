@@ -61,6 +61,7 @@ function navigate(hash) { location.hash = hash; }
 function route() {
   closeModal();
   const hash = location.hash || '#/';
+  document.getElementById('myListBtn')?.classList.toggle('active', hash.startsWith('#/mylist'));
   let m;
   if ((m = hash.match(/^#\/day\/(\d{4}-\d{2}-\d{2})/))) return renderDay(m[1]);
   if ((m = hash.match(/^#\/map\/(\d{4}-\d{2}-\d{2})/))) return renderMap(m[1]);
@@ -268,66 +269,342 @@ function eventCardHtml(e) {
     </article>`;
 }
 
-// ---------- home page ----------
+// ---------- home page (design: "Fayetteville Events Site") ----------
+
+const HOME_TABS = [
+  { tag: 'all', label: 'Everything', color: '#3d3a34' },
+  { tag: 'razorbacks', label: '🐗 Razorbacks', color: '#9d2235' },
+  { tag: 'outdoors', label: '⛰️ Outdoors', color: '#4a6741' },
+  { tag: 'concerts', label: '🎸 Concerts', color: '#d6336c' },
+  { tag: 'tickets', label: '🎟 Buy Tickets', color: '#8a6d0f' },
+  { tag: 'free', label: '🆓 Free', color: '#2e7d4f' },
+  { tag: 'family', label: '👨‍👩‍👧 Family', color: '#e8590c' },
+];
+const TAG_SOFT = {
+  razorbacks: '#f7e9ec', outdoors: '#eaf0e6', concerts: '#fbe4ec',
+  tickets: '#fbf4dc', free: '#ecf4ee', family: '#fdeee2', all: '#efece5',
+};
+const CAT_ORDER = ['razorbacks', 'concerts', 'outdoors', 'family', 'free', 'tickets'];
+
+function catOf(e) {
+  for (const t of CAT_ORDER) if ((e.tags || []).includes(t)) return t;
+  return 'all';
+}
+function catColor(tag) { return (HOME_TABS.find((t) => t.tag === tag) || HOME_TABS[0]).color; }
+
+function priceHtml(e) {
+  if ((e.tags || []).includes('free')) return `<span class="row-price price-free">Free</span>`;
+  if (/\$\d/.test(e.cost || '')) return `<span class="row-price price-paid">${esc(e.cost)}</span>`;
+  if (e.ticketUrl) return `<span class="row-price price-paid">Tickets</span>`;
+  return '';
+}
+
+const DOW3 = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+function dowOf(dateStr) {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  return new Date(y, m - 1, d).getDay();
+}
+function shortTime(e) {
+  if (e.allDay || !e.startTime) return 'All day';
+  return e.startTime.replace(':00 ', ' ');
+}
+
+function evRowHtml(e, cls = 'ev-row') {
+  const cat = catOf(e);
+  const whenStyle = cls === 'stage-row'
+    ? `background:${catColor(cat)};`
+    : `background:${TAG_SOFT[cat]};color:${catColor(cat)};`;
+  const meta = [e.venue || e.address, `via ${e.source}`].filter(Boolean).join(' · ');
+  return `
+    <div class="${cls}" data-id="${esc(e.id)}">
+      <span class="row-when${cls === 'stage-row' ? ' stage-when' : ''}" style="${whenStyle}">${DOW3[dowOf(e.date)]}\n${esc(shortTime(e))}</span>
+      <div class="row-main">
+        <div class="row-title">${esc(e.title)}</div>
+        <div class="row-meta">${esc(meta)}</div>
+      </div>
+      ${priceHtml(e)}
+    </div>`;
+}
+
+function bindPanelEvents(root) {
+  root.querySelectorAll('[data-id]').forEach((el) => {
+    el.onclick = (ev) => { if (!ev.target.closest('a,[data-save]')) openEventModal(el.dataset.id); };
+  });
+  bindSaveButtons(root);
+}
+
+// Try each url until one loads; drop your own photos in public/img/ to
+// override (mosaic-hero.jpg, mosaic-outdoors.jpg, mosaic-razorbacks.jpg, ...).
+function trySrcs(el, srcs) {
+  const next = (i) => {
+    if (i >= srcs.length || !srcs[i]) return;
+    const img = new Image();
+    img.onload = () => { el.style.backgroundImage = `url('${srcs[i]}')`; el.textContent = ''; };
+    img.onerror = () => next(i + 1);
+    img.src = srcs[i];
+  };
+  next(0);
+}
 
 let homeTab = 'all';
+let homeCache = null; // upcoming events, reused by mosaic + Everything panel
+
+async function homeData() {
+  if (!homeCache) {
+    const d = await api('/api/upcoming?days=45');
+    mySaves = new Set(d.mySaves || []);
+    homeCache = d.events;
+  }
+  return homeCache;
+}
 
 async function renderHome() {
+  const tiles = [
+    { key: 'outdoors', emoji: '🛶', grad: 'linear-gradient(135deg,#4a6741,#2c4230)', label: '⛰️ Outdoors →', color: '#4a6741' },
+    { key: 'razorbacks', emoji: '🐗', grad: 'linear-gradient(135deg,#9d2235,#5c1420)', label: '🐗 Razorbacks →', color: '#9d2235' },
+    { key: 'concerts', emoji: '🎸', grad: 'linear-gradient(135deg,#241d33,#d6336c)', label: '🎸 Concerts →', color: '#d6336c' },
+    { key: 'family', emoji: '🎡', grad: 'linear-gradient(135deg,#e8590c,#a63c06)', label: '👨‍👩‍👧 Family →', color: '#e8590c' },
+  ];
   app.innerHTML = `
-    <section class="hero">
-      <div class="hero-inner">
-        <p class="hero-kicker">Fayetteville, Arkansas</p>
-        <h1>Every day has a story here.<br>Find yours.</h1>
-        <p class="hero-sub">From Razorback game days to Gulley Park concert nights, farmers-market mornings
-        to Dickson Street after dark — every event in town, on one calendar, reviewed by the neighbors
-        who actually went.</p>
-        <div class="hero-actions">
-          <button class="btn btn-hero" id="heroToday">What's on today</button>
-          <button class="btn btn-hero-ghost" id="heroCal">Browse the calendar</button>
-        </div>
+    <div class="masthead">
+      <h1>Pick a door. The Ozarks are behind all of them.</h1>
+      <p>Every event in town and every trail, lake, and river within 20 miles — sorted the way you actually look for them.</p>
+    </div>
+    <div class="mosaic">
+      <div class="mosaic-tile hero">
+        <div class="mosaic-img" id="mos-hero" style="background:linear-gradient(135deg,#3f5c40,#26231e)">🌄</div>
+        <button class="mosaic-btn" data-tab="all">Everything this week →</button>
       </div>
-    </section>
-    <nav class="home-tabs" id="homeTabs"></nav>
-    <div id="homeFeed"><div class="loading">Loading what's happening…</div></div>`;
+      ${tiles.map((t) => `
+        <div class="mosaic-tile">
+          <div class="mosaic-img" id="mos-${t.key}" style="background:${t.grad}">${t.emoji}</div>
+          <button class="mosaic-btn" data-tab="${t.key}" style="background:${t.color}">${t.label}</button>
+        </div>`).join('')}
+    </div>
+    <div class="pill-row" id="pillRow">
+      ${HOME_TABS.map((t) => `<button class="pill" data-tab="${t.tag}">${t.label}</button>`).join('')}
+    </div>
+    <div class="panel-wrap" id="panelWrap"><div class="loading">Loading what's happening…</div></div>`;
 
-  document.getElementById('heroToday').onclick = () => navigate(`#/day/${todayStr()}`);
-  document.getElementById('heroCal').onclick = () => navigate(`#/month/${todayStr().slice(0, 7)}`);
-  await loadHomeTab(homeTab);
+  app.querySelectorAll('[data-tab]').forEach((b) => { b.onclick = () => loadHomeTab(b.dataset.tab); });
+  loadHomeTab(homeTab);
+
+  // Fill mosaic tiles: your photos in /img/ win; otherwise live event photos.
+  homeData().then((events) => {
+    const photoFor = (tag) => events.find((e) => (e.tags || []).includes(tag) && e.photoUrl)?.photoUrl;
+    // Hero prefers real photography (Meetup/Eventbrite) over campus marketing art.
+    const heroPick =
+      events.find((e) => e.photoUrl && (e.source === 'Meetup' || e.source === 'Eventbrite') && !(e.tags || []).includes('razorbacks'))?.photoUrl
+      || events.find((e) => e.photoUrl && !(e.tags || []).includes('razorbacks'))?.photoUrl;
+    trySrcs(document.getElementById('mos-hero'), ['/img/mosaic-hero.jpg', heroPick]);
+    for (const t of tiles) {
+      trySrcs(document.getElementById(`mos-${t.key}`), [`/img/mosaic-${t.key}.jpg`, photoFor(t.key)]);
+    }
+  }).catch(() => {});
+}
+
+function setActivePill(tag) {
+  document.querySelectorAll('#pillRow .pill').forEach((p) => {
+    const active = p.dataset.tab === tag;
+    p.classList.toggle('active', active);
+    p.style.background = active ? catColor(tag) : 'transparent';
+  });
 }
 
 async function loadHomeTab(tag) {
   homeTab = tag;
-  const feed = document.getElementById('homeFeed');
-  feed.innerHTML = `<div class="loading">Loading what's happening…</div>`;
-  let data;
-  try { data = await api(`/api/upcoming${tag === 'all' ? '' : `?tag=${tag}`}`); }
-  catch (e) { toast(e.message); return; }
-  mySaves = new Set(data.mySaves || []);
+  setActivePill(tag);
+  const wrap = document.getElementById('panelWrap');
+  wrap.innerHTML = `<div class="loading">Loading…</div>`;
+  try {
+    if (tag === 'all') await panelEverything(wrap);
+    else if (tag === 'razorbacks') await panelRazorbacks(wrap);
+    else if (tag === 'outdoors') await panelOutdoors(wrap);
+    else if (tag === 'concerts') await panelConcerts(wrap);
+    else await panelGeneric(wrap, tag);
+  } catch (e) { toast(e.message); }
+}
 
-  const tabs = [{ tag: 'all', label: '📅 Everything' }, ...data.tabs];
-  document.getElementById('homeTabs').innerHTML = tabs.map((t) =>
-    `<button class="home-tab${t.tag === tag ? ' active' : ''}" data-tab="${t.tag}">${t.label}</button>`).join('');
-  document.querySelectorAll('.home-tab').forEach((b) => { b.onclick = () => loadHomeTab(b.dataset.tab); });
+// --- Everything: "This weekend" photo cards + "Also this week" rows
+async function panelEverything(wrap) {
+  const events = await homeData();
+  const today = todayStr();
+  const dow = dowOf(today);
+  const sat = shiftDate(today, (6 - dow + 7) % 7);
+  const weekend = [shiftDate(sat, -1), sat, shiftDate(sat, 1)].filter((d) => d >= today);
+  const wkEvents = events.filter((e) => weekend.includes(e.date));
+  const desky = /webinar|dissertation|deadline|defense|application|registration/i;
+  const score = (e) => (e.photoUrl ? 2 : 0) + (desky.test(e.title) ? -3 : 0) + (e.allDay ? -1 : 0) + ((e.tags || []).length ? 1 : 0);
+  const featured = [...wkEvents].sort((a, b) => score(b) - score(a)).slice(0, 3);
+  const featuredIds = new Set(featured.map((e) => e.id));
+  const week = events.filter((e) => !featuredIds.has(e.id) && e.date <= shiftDate(today, 7)).slice(0, 8);
 
-  if (!data.events.length) {
-    feed.innerHTML = `
-      <div class="empty-day">
-        <h3>Nothing in this window yet</h3>
-        <p>Check the <a href="#/month/${todayStr().slice(0, 7)}">full calendar</a> — or try another tab.</p>
-      </div>`;
-    return;
-  }
+  wrap.innerHTML = `
+    <div class="panel-inner">
+      <div class="panel-head">
+        <h2>This weekend</h2>
+        <a href="#/day/${sat}">See all of Sat &amp; Sun →</a>
+      </div>
+      ${featured.length ? `<div class="wk-grid">
+        ${featured.map((e) => {
+          const cat = catOf(e);
+          return `
+          <article class="wk-card" data-id="${esc(e.id)}">
+            <div class="wk-photo" ${e.photoUrl ? `style="background-image:url('${esc(e.photoUrl)}')"` : ''}>${e.photoUrl ? '' : '🗓'}</div>
+            <div class="wk-body">
+              <div class="wk-pills">
+                <span class="wk-when" style="background:${TAG_SOFT[cat]};color:${catColor(cat)}">${DOW3[dowOf(e.date)].slice(0, 3)} · ${esc(shortTime(e))}</span>
+                ${priceHtml(e).replace('row-price', 'wk-price')}
+              </div>
+              <h3 class="wk-title">${esc(e.title)}</h3>
+              <p class="wk-meta">${esc([e.venue || e.address, (e.description || '').slice(0, 60)].filter(Boolean).join(' · '))}</p>
+            </div>
+          </article>`;
+        }).join('')}
+      </div>` : `<div class="empty-day"><h3>Quiet weekend so far</h3><p>Check back — feeds refresh every 30 minutes.</p></div>`}
+      <h2 style="margin:30px 0 14px">Also this week</h2>
+      <div class="row-list">${week.map((e) => evRowHtml(e)).join('') || '<p class="loading">Nothing else this week yet.</p>'}</div>
+    </div>`;
+  bindPanelEvents(wrap);
+}
 
-  const byDate = {};
-  for (const e of data.events) (byDate[e.date] ??= []).push(e);
-  feed.innerHTML = Object.entries(byDate).map(([date, evs]) => `
-    <h2 class="list-date"><a href="#/day/${date}">${fmtDateLong(date)}</a></h2>
-    <div class="event-list">${evs.map(eventCardHtml).join('')}</div>`).join('');
+// --- Razorbacks: next-game banner + sport pills + schedule table
+let hogsSport = 'All sports';
+async function panelRazorbacks(wrap) {
+  const { events, mySaves: saves } = await api('/api/upcoming?tag=razorbacks');
+  mySaves = new Set(saves || []);
+  const sports = ['All sports', ...new Set(events.map((e) => e.types[1]).filter(Boolean))];
+  if (!sports.includes(hogsSport)) hogsSport = 'All sports';
+  const next = events.find((e) => e.ticketUrl) || events[0];
+  const filtered = hogsSport === 'All sports' ? events : events.filter((e) => e.types[1] === hogsSport);
 
-  feed.querySelectorAll('.event-card').forEach((card) => {
-    card.onclick = () => openEventModal(card.dataset.id);
+  const fmtShort = (d) => {
+    const [y, m, dd] = d.split('-').map(Number);
+    return new Date(y, m - 1, dd).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+  };
+
+  wrap.innerHTML = `
+    <div class="hogs-band"><div class="panel-inner">
+      ${next ? `
+      <div class="hogs-banner">
+        <div>
+          <p class="kicker">Next home game</p>
+          <h2>${esc(next.title.replace('Razorback ', ''))}</h2>
+          <p>${fmtShort(next.date)} · ${esc(shortTime(next))} · ${esc(next.venue)}</p>
+        </div>
+        <a class="btn-tickets" href="${esc(next.ticketUrl || next.url)}" target="_blank" rel="noopener">Get tickets →</a>
+      </div>` : ''}
+      <div class="sport-pills">
+        ${sports.map((s) => `<button class="sport-pill${s === hogsSport ? ' active' : ''}" data-sport="${esc(s)}">${esc(s)}</button>`).join('')}
+      </div>
+      ${filtered.length ? `
+      <div class="sched-scroll"><div class="sched-table">
+        <div class="sched-row head"><span>Date</span><span>Sport</span><span>Matchup</span><span>Venue</span><span>Time</span><span></span></div>
+        ${filtered.slice(0, 25).map((e) => `
+          <div class="sched-row" data-id="${esc(e.id)}">
+            <strong>${fmtShort(e.date)}</strong>
+            <span class="sport-chip">${esc(e.types[1] || 'Razorbacks')}</span>
+            <span>${esc(e.title.replace(/^Razorback [^:]*(?: vs |: )/, e.title.includes(' vs ') ? 'vs ' : ''))}</span>
+            <span class="sched-venue">${esc(e.venue.replace('Donald W. Reynolds ', ''))}</span>
+            <span class="sched-time">${e.allDay ? 'TBA' : esc(e.startTime)}</span>
+            ${e.ticketUrl ? `<a class="sched-tix" href="${esc(e.ticketUrl)}" target="_blank" rel="noopener">Tickets →</a>` : '<span></span>'}
+          </div>`).join('')}
+      </div></div>` : `<div class="empty-day"><h3>No home events posted yet</h3><p>Schedules land here the moment ArkansasRazorbacks.com publishes them.</p></div>`}
+      <p class="hogs-note">Every home game and meet in Fayetteville — men's and women's — pulled live from Arkansas Razorbacks Athletics.</p>
+    </div></div>`;
+  wrap.querySelectorAll('.sport-pill').forEach((b) => {
+    b.onclick = () => { hogsSport = b.dataset.sport; panelRazorbacks(wrap); };
   });
-  bindSaveButtons(feed);
+  bindPanelEvents(wrap);
+}
+
+// --- Outdoors: places within 20 miles + real outdoor events
+const OUTDOOR_PLACES = [
+  { name: 'Lake Fayetteville', dist: '2 mi', emoji: '🛶', desc: 'Kayak & canoe rentals and a 5.5-mile loop trail around the water' },
+  { name: 'Kessler Mountain', dist: '4 mi', emoji: '🚵', desc: '10+ miles of singletrack and hiking loops on the city’s south side' },
+  { name: "Devil's Den State Park", dist: '18 mi', emoji: '🥾', desc: 'Crevices, waterfalls, CCC-era trails and camping in the Boston Mountains' },
+  { name: 'Razorback Greenway', dist: 'In town', emoji: '🚴', desc: '40 paved miles from Fayetteville to Bella Vista — ride as far as you like' },
+  { name: 'West Fork, White River', dist: '9 mi', emoji: '🎣', desc: 'Lazy floats and smallmouth fishing on the river that starts the White' },
+  { name: 'Beaver Lake', dist: '15 mi', emoji: '⛺', desc: 'Clear-water kayaking, swimming coves & camping at Hickory Creek' },
+];
+async function panelOutdoors(wrap) {
+  const { events, mySaves: saves } = await api('/api/upcoming?tag=outdoors');
+  mySaves = new Set(saves || []);
+  wrap.innerHTML = `
+    <div class="out-band"><div class="panel-inner">
+      <div class="panel-head">
+        <h2>Outdoors — within 20 miles of the square</h2>
+        <span class="out-legend">🥾 Hike · 🚵 Bike · ⛺ Camp · 🛶 Paddle · 🎣 Fish</span>
+      </div>
+      <div class="out-grid">
+        ${OUTDOOR_PLACES.map((p, i) => `
+          <a class="out-card" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.name + ', Fayetteville AR area')}" target="_blank" rel="noopener">
+            <div class="out-photo" id="out-photo-${i}" style="background:linear-gradient(135deg,#8a9a6b,#4a6741)">${p.emoji}</div>
+            <div class="out-body">
+              <div class="out-top"><h3>${esc(p.name)}</h3><span class="out-dist">${p.dist}</span></div>
+              <p class="out-desc">${esc(p.desc)}</p>
+            </div>
+          </a>`).join('')}
+      </div>
+      <p class="out-more">Also close by:
+        <a href="https://www.google.com/maps/search/?api=1&query=Mount%20Sequoyah%20Woods%20Fayetteville%20AR" target="_blank" rel="noopener">Mount Sequoyah Woods</a> (1 mi) ·
+        <a href="https://www.google.com/maps/search/?api=1&query=Centennial%20Park%20Fayetteville%20AR" target="_blank" rel="noopener">Centennial Park MTB trails</a> (4 mi) ·
+        <a href="https://www.google.com/maps/search/?api=1&query=Lake%20Wilson%20Fayetteville%20AR" target="_blank" rel="noopener">Lake Wilson</a> (7 mi)</p>
+      <h3 class="out-events-head">Group outings &amp; outdoor events</h3>
+      <div class="row-list">${events.slice(0, 8).map((e) => evRowHtml(e)).join('') || '<p class="out-more">No group outings posted right now — the trails don’t mind.</p>'}</div>
+    </div></div>`;
+  OUTDOOR_PLACES.forEach((p, i) => {
+    trySrcs(document.getElementById(`out-photo-${i}`), [`/img/place-${p.name.toLowerCase().replace(/\W+/g, '-')}.jpg`]);
+  });
+  bindPanelEvents(wrap);
+}
+
+// --- Concerts: dark stage panel
+async function panelConcerts(wrap) {
+  const { events, mySaves: saves } = await api('/api/upcoming?tag=concerts');
+  mySaves = new Set(saves || []);
+  const NEON = ['#ff5c8a', '#c084fc', '#22d3ee'];
+  wrap.innerHTML = `
+    <div class="stage-band"><div class="panel-inner">
+      <h2>On stage this week</h2>
+      <div class="row-list">
+        ${events.slice(0, 10).map((e, i) => evRowHtml(e, 'stage-row').replace(/style="background:[^"]*"/, `style="background:${NEON[i % 3]}"`)).join('')
+          || '<p style="color:rgba(255,255,255,.65)">Nothing on the marquee yet — check back after the next feed refresh.</p>'}
+      </div>
+    </div></div>`;
+  bindPanelEvents(wrap);
+}
+
+// --- Generic tinted panels: Tickets / Free / Family
+const GENERIC_PANELS = {
+  tickets: { accent: '#8a6d0f', bg: '#fbf4dc', title: 'Buy Tickets', sub: 'On sale now — the shows and games worth planning ahead for.' },
+  free: { accent: '#2e7d4f', bg: '#e9f2ec', title: 'Free Attendance', sub: 'Zero dollars, full days — the best of Fayetteville costs nothing.' },
+  family: { accent: '#e8590c', bg: '#fdeee2', title: 'Family Friendly', sub: 'For the crew — little legs, strollers, and grandparents welcome.' },
+};
+async function panelGeneric(wrap, tag) {
+  const cfg = GENERIC_PANELS[tag];
+  const { events, mySaves: saves } = await api(`/api/upcoming?tag=${tag}`);
+  mySaves = new Set(saves || []);
+  const fmtShort = (d) => {
+    const [y, m, dd] = d.split('-').map(Number);
+    return new Date(y, m - 1, dd).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+  };
+  wrap.innerHTML = `
+    <div class="panel-inner">
+      <div class="gen-panel" style="background:${cfg.bg}">
+        <h2 style="color:${cfg.accent}">${cfg.title}</h2>
+        <p class="gen-sub">${cfg.sub}</p>
+        ${events.length ? `<div class="gen-grid">
+          ${events.slice(0, 9).map((e) => `
+            <div class="gen-card" data-id="${esc(e.id)}">
+              <strong class="gen-title">${esc(e.title)}</strong>
+              <span class="gen-meta">${esc([`${fmtShort(e.date)}${e.allDay ? '' : ` ${shortTime(e)}`}`, e.venue || e.address].filter(Boolean).join(' · '))}</span>
+              <span class="gen-price" style="color:${cfg.accent}">${(e.tags || []).includes('free') ? 'Free' : /\$\d/.test(e.cost || '') ? esc(e.cost) : 'Tickets'}</span>
+            </div>`).join('')}
+        </div>` : `<div class="empty-day"><h3>Nothing here yet</h3><p>Feeds refresh every 30 minutes.</p></div>`}
+      </div>
+    </div>`;
+  bindPanelEvents(wrap);
 }
 
 // ---------- map view ----------
@@ -397,10 +674,12 @@ async function renderMap(date) {
 
 // ---------- my list ----------
 
+const mylistState = { month: null, sel: null, events: null };
+
 async function renderMyList() {
   if (!me) {
     app.innerHTML = `
-      <div class="empty-day" style="margin-top:24px">
+      <div class="empty-day" style="margin-top:34px">
         <h3>Your list lives behind a sign-in</h3>
         <p>Create a free account to save events you want to attend and find them again here.</p>
         <p><button class="btn btn-primary btn-lg" id="listSignIn">Sign in / Create account</button></p>
@@ -409,62 +688,111 @@ async function renderMyList() {
     return;
   }
   app.innerHTML = `<div class="loading">Loading your list…</div>`;
-  let events = [];
-  try { ({ events } = await api('/api/saves')); }
-  catch (e) { toast(e.message); }
-  mySaves = new Set(events.map((e) => e.id));
-
-  const today = todayStr();
-  const upcoming = events.filter((e) => e.date >= today);
-  const past = events.filter((e) => e.date < today);
-
-  const group = (list) => {
-    const byDate = {};
-    for (const e of list) (byDate[e.date] ??= []).push(e);
-    return Object.entries(byDate).map(([date, evs]) => `
-      <h2 class="list-date"><a href="#/day/${date}">${fmtDateLong(date)}</a></h2>
-      <div class="event-list">${evs.map(myListCard).join('')}</div>`).join('');
-  };
-
-  app.innerHTML = `
-    <div class="day-head">
-      <div>
-        <h1>★ My List</h1>
-        <p class="sub">${upcoming.length ? `${upcoming.length} upcoming event${upcoming.length > 1 ? 's' : ''} saved` : 'Nothing saved yet — hit ☆ Save on any event.'}</p>
-      </div>
-      <div class="day-nav"><button class="btn btn-ghost" id="calBtn">Calendar</button></div>
-    </div>
-    ${group(upcoming)}
-    ${past.length ? `<h2 class="list-date muted-head">Past events you saved</h2>${group(past)}` : ''}`;
-
-  document.getElementById('calBtn').onclick = () => navigate(`#/month/${today.slice(0, 7)}`);
-  app.querySelectorAll('.event-card').forEach((card) => {
-    card.onclick = () => openEventModal(card.dataset.id);
-  });
-  bindSaveButtons(app);
+  try { ({ events: mylistState.events } = await api('/api/saves')); }
+  catch (e) { toast(e.message); return; }
+  mySaves = new Set(mylistState.events.map((e) => e.id));
+  if (!mylistState.month) mylistState.month = todayStr().slice(0, 7);
+  drawMyList();
 }
 
-function myListCard(e) {
-  return `
-    <article class="event-card compact" data-id="${esc(e.id)}">
-      <div class="event-body">
-        <div class="event-top">
-          <h3 class="event-title">${esc(e.title)}</h3>
-          <span class="event-time">${e.allDay ? 'All day' : esc(e.startTime || '')}${e.endTime ? ` – ${esc(e.endTime)}` : ''}</span>
-        </div>
-        <div class="event-meta">
-          ${e.venue || e.address ? `<span>📍 ${esc([e.venue, e.address].filter(Boolean).join(' · '))}</span>` : ''}
-          <span>via ${esc(e.source)}</span>
-        </div>
-        <div class="event-foot">
-          <div class="event-actions">
-            ${directionsButtonsHtml(e)}
-            ${saveButtonHtml(e.id)}
-            ${e.url ? `<a class="src-link" href="${esc(e.url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">Event site →</a>` : ''}
-          </div>
-        </div>
+function drawMyList() {
+  const events = mylistState.events;
+  const today = todayStr();
+  const month = mylistState.month;
+  const sel = mylistState.sel;
+  const upcoming = events.filter((e) => e.date >= today);
+  const past = events.filter((e) => e.date < today);
+  const inMonth = events.filter((e) => e.date.startsWith(month));
+  const savedDays = new Set(inMonth.map((e) => Number(e.date.slice(8))));
+
+  const [y, mo] = month.split('-').map(Number);
+  const first = new Date(y, mo - 1, 1);
+  const daysInMonth = new Date(y, mo, 0).getDate();
+  const monthName = first.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+  const prev = `${mo === 1 ? y - 1 : y}-${String(mo === 1 ? 12 : mo - 1).padStart(2, '0')}`;
+  const next = `${mo === 12 ? y + 1 : y}-${String(mo === 12 ? 1 : mo + 1).padStart(2, '0')}`;
+
+  let cells = '';
+  for (let i = 0; i < first.getDay(); i++) cells += `<span class="minical-day empty"></span>`;
+  for (let d = 1; d <= daysInMonth; d++) {
+    const dateStr = `${month}-${String(d).padStart(2, '0')}`;
+    const starred = savedDays.has(d);
+    const classes = ['minical-day',
+      starred ? 'starred' : '',
+      dateStr === today ? 'today' : '',
+      sel === dateStr ? 'selected' : ''].filter(Boolean).join(' ');
+    cells += `<button class="${classes}" ${starred ? `data-day="${dateStr}"` : 'disabled'} style="${starred ? '' : 'border-color:var(--line-soft)'}">
+      <span class="n">${d}</span><span class="star">${starred ? '★' : ''}</span></button>`;
+  }
+
+  const legendByDate = {};
+  for (const e of inMonth) (legendByDate[e.date] ??= []).push(e);
+  const legend = Object.entries(legendByDate).map(([date, evs]) => `
+    <button class="legend-row${sel === date ? ' selected' : ''}" data-day="${date}">
+      <span class="lg-star">★</span>
+      <span class="lg-date">${first.toLocaleDateString('en-US', { month: 'short' })} ${Number(date.slice(8))}</span>
+      <span class="lg-txt">${esc(evs[0].title.slice(0, 34))}${evs.length > 1 ? ` · +${evs.length - 1} more` : ''}</span>
+    </button>`).join('');
+
+  const savedRow = (e) => `
+    <div class="saved-row${sel === e.date ? ' selected' : ''}" data-id="${esc(e.id)}" data-date="${e.date}" style="border-left-color:${catColor(catOf(e))}">
+      <span class="saved-label">${new Date(...e.date.split('-').map((n, i) => i === 1 ? n - 1 : Number(n))).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}</span>
+      <div class="saved-main">
+        <strong class="saved-title">${esc(e.title)}</strong>
+        <div class="saved-desc">${esc([e.venue || e.address, `via ${e.source}`].filter(Boolean).join(' · '))}</div>
       </div>
-    </article>`;
+      <span class="saved-time">${e.allDay ? 'All day' : esc(e.startTime || '')}</span>
+      ${saveButtonHtml(e.id)}
+    </div>`;
+
+  app.innerHTML = `
+    <div class="mylist-head">
+      <div>
+        <h1>★ My List</h1>
+        <p class="sub">${inMonth.length ? `${inMonth.length} event${inMonth.length > 1 ? 's' : ''} saved this month — starred days on the calendar, details on the right.` : upcoming.length ? `${upcoming.length} upcoming save${upcoming.length > 1 ? 's' : ''} — flip months to find their stars.` : 'Nothing saved yet — hit ☆ Save on any event.'}</p>
+      </div>
+      <button class="btn btn-ghost" id="backHome" style="border-radius:999px">← Back to browsing</button>
+    </div>
+    <div class="mylist-grid">
+      <div class="minical">
+        <div class="minical-head">
+          <button class="minical-nav" id="mcPrev">‹</button>
+          <strong>${monthName}</strong>
+          <button class="minical-nav" id="mcNext">›</button>
+        </div>
+        <div class="minical-dow">${['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map((d) => `<span>${d}</span>`).join('')}</div>
+        <div class="minical-days">${cells}</div>
+        ${legend ? `<div class="minical-legend">${legend}</div>` : ''}
+      </div>
+      <div class="saved-col">
+        ${upcoming.map(savedRow).join('') || `<div class="empty-day"><h3>No upcoming saves</h3><p>Browse the front page and star what looks good.</p></div>`}
+        ${past.length ? `<h2 class="saved-past-head">Past events you saved</h2>${past.map(savedRow).join('')}` : ''}
+        <p class="mylist-hint">Tap a starred day on the calendar to highlight it here. Past saves stay on your list for reference.</p>
+      </div>
+    </div>`;
+
+  document.getElementById('backHome').onclick = () => navigate('#/');
+  document.getElementById('mcPrev').onclick = () => { mylistState.month = prev; mylistState.sel = null; drawMyList(); };
+  document.getElementById('mcNext').onclick = () => { mylistState.month = next; mylistState.sel = null; drawMyList(); };
+  app.querySelectorAll('[data-day]').forEach((b) => {
+    b.onclick = () => {
+      mylistState.sel = mylistState.sel === b.dataset.day ? null : b.dataset.day;
+      drawMyList();
+      const hit = app.querySelector(`.saved-row[data-date="${mylistState.sel}"]`);
+      if (hit) hit.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    };
+  });
+  app.querySelectorAll('.saved-row').forEach((row) => {
+    row.onclick = (ev) => { if (!ev.target.closest('[data-save]')) openEventModal(row.dataset.id); };
+  });
+  app.querySelectorAll('[data-save]').forEach((b) => {
+    b.onclick = async (ev) => {
+      ev.stopPropagation();
+      await toggleSave(b.dataset.save, b);
+      mylistState.events = mylistState.events.filter((e) => mySaves.has(e.id));
+      drawMyList();
+    };
+  });
 }
 
 // ---------- event detail modal ----------
@@ -662,6 +990,7 @@ function openAuthModal() {
         if (mode === 'register') body.name = document.getElementById('authName').value;
         const r = await api(`/api/auth/${mode === 'register' ? 'register' : 'login'}`, { method: 'POST', body });
         me = r.user;
+        homeCache = null;
         updateAuthUi();
         closeModal();
         route(); // re-fetch current page with the session (saved states etc.)
@@ -686,28 +1015,80 @@ function openAuthModal() {
 }
 
 function updateAuthUi() {
-  const btn = document.getElementById('authBtn');
+  const area = document.getElementById('authArea');
   if (me) {
-    btn.textContent = `${me.name} · Sign out`;
-    btn.onclick = async () => {
+    const first = esc(me.name.split(' ')[0]);
+    area.innerHTML = `
+      <span class="avatar-wrap" id="avatarWrap" title="Signed in as ${esc(me.name)} — click to sign out">
+        <span class="avatar">${esc(me.name[0].toUpperCase())}</span>
+        <span class="avatar-name">${first}</span>
+      </span>`;
+    document.getElementById('avatarWrap').onclick = async () => {
       await api('/api/auth/logout', { method: 'POST' });
       me = null;
       mySaves = new Set();
+      homeCache = null;
       updateAuthUi();
       route();
       toast('Signed out.');
     };
   } else {
-    btn.textContent = 'Sign in';
-    btn.onclick = openAuthModal;
+    area.innerHTML = `<button class="btn btn-primary" id="authBtn">Sign in</button>`;
+    document.getElementById('authBtn').onclick = openAuthModal;
   }
+}
+
+// ---------- header search ----------
+
+let searchData = null;
+let searchTimer = null;
+
+async function ensureSearchData() {
+  if (!searchData) searchData = (await api('/api/upcoming?days=180&limit=500')).events;
+  return searchData;
+}
+
+function hideSearchPop() { document.getElementById('searchPop').hidden = true; }
+
+async function runSearch(q) {
+  const pop = document.getElementById('searchPop');
+  let events;
+  try { events = await ensureSearchData(); } catch { return; }
+  const needle = q.toLowerCase();
+  const hits = events.filter((e) =>
+    `${e.title} ${e.venue} ${e.types.join(' ')} ${e.description}`.toLowerCase().includes(needle)).slice(0, 8);
+  pop.hidden = false;
+  pop.innerHTML = hits.length ? hits.map((e) => {
+    const [y, m, d] = e.date.split('-').map(Number);
+    const label = new Date(y, m - 1, d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    return `
+      <div class="search-hit" data-id="${esc(e.id)}">
+        <span class="sh-date">${label}<br>${esc(shortTime(e)).replace(' ', '&nbsp;')}</span>
+        <div><div class="sh-title">${esc(e.title)}</div><div class="sh-meta">${esc([e.venue || e.address, e.source].filter(Boolean).join(' · '))}</div></div>
+      </div>`;
+  }).join('') : `<div class="search-empty">Nothing matching "${esc(q)}" in the next 6 months — try the calendar for further out.</div>`;
+  pop.querySelectorAll('.search-hit').forEach((h) => {
+    h.onclick = () => { hideSearchPop(); openEventModal(h.dataset.id); };
+  });
 }
 
 // ---------- header controls & boot ----------
 
 document.getElementById('todayBtn').onclick = () => navigate(`#/day/${todayStr()}`);
+document.getElementById('calBtn').onclick = () => navigate(`#/month/${todayStr().slice(0, 7)}`);
 document.getElementById('myListBtn').onclick = () => navigate('#/mylist');
-document.getElementById('dateJump').onchange = (e) => { if (e.target.value) navigate(`#/day/${e.target.value}`); };
+
+const searchInput = document.getElementById('headerSearch');
+searchInput.oninput = () => {
+  clearTimeout(searchTimer);
+  const q = searchInput.value.trim();
+  if (q.length < 2) { hideSearchPop(); return; }
+  searchTimer = setTimeout(() => runSearch(q), 200);
+};
+searchInput.onkeydown = (e) => { if (e.key === 'Escape') { hideSearchPop(); searchInput.blur(); } };
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('.search-wrap')) hideSearchPop();
+});
 
 (async function boot() {
   try { ({ user: me } = await api('/api/auth/me')); } catch { /* not signed in */ }

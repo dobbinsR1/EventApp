@@ -13,11 +13,17 @@ npm start          # http://localhost:4180
 
 ## What it does
 
-- **Home landing page** — a Fayetteville-proud hero banner with browse tabs underneath
-  (Everything / Razorbacks / Free Attendance / Buy Tickets / Local Hosted / Concerts /
-  Family Friendly) so visitors can browse by vibe instead of scrolling one long feed.
-  Tabs are powered by per-event tags computed in `lib/tags.js`; each tab looks ahead an
-  appropriate window (e.g. Razorbacks looks months out to catch football season).
+- **Home landing page** (from the Claude Design handoff "Event discovery front page") —
+  masthead ("Pick a door. The Ozarks are behind all of them."), a photo mosaic whose
+  tiles jump straight to a category, and centered pills: Everything / Razorbacks /
+  Outdoors / Concerts / Buy Tickets / Free / Family. Each category gets its own panel
+  design: a weekend-cards + week-list Everything panel, a Razorbacks panel with a
+  next-home-game banner and full schedule table, an Outdoors panel with trails and
+  lakes within 20 miles, a dark stage-lights Concerts panel, and tinted panels for
+  Tickets/Free/Family. Tabs are powered by per-event tags in `lib/tags.js`. Drop your
+  own photos in `public/img/` (see the README there) to replace the mosaic fallbacks.
+- **Header search** — live search across the next six months of events, plus a My List
+  button and signed-in avatar per the design.
 - **Calendar-first browsing** — a month grid shows how many events each day has; click
   any day (or use "Jump to a date" in the header) to open that day's events page.
 - **Live event data** — events are pulled fresh every 30 minutes from real local sources:
