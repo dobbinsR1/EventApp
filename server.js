@@ -4,8 +4,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { db, rowToEvent } from './lib/db.js';
 import { startSyncLoop, status as syncStatus } from './lib/aggregator.js';
-import { distanceMeters, localDateStr } from './lib/util.js';
+import { distanceMeters, localDateStr, CITIES } from './lib/util.js';
 import { computeTags, TAB_DEFS } from './lib/tags.js';
+
+const cityParam = (req) => (CITIES.includes(req.query.city) ? req.query.city : 'Fayetteville');
 
 const app = express();
 const PORT = process.env.PORT || 4180;
@@ -105,12 +107,15 @@ app.get('/api/events', (req, res) => {
   const date = String(req.query.date || '');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return res.status(400).json({ error: 'date=YYYY-MM-DD required' });
   const rows = db.prepare(`
-    SELECT * FROM events WHERE date = ?
+    SELECT * FROM events WHERE date = ? AND city = ?
     ORDER BY all_day DESC, start_iso ASC, title ASC
-  `).all(date);
+  `).all(date, cityParam(req));
   const events = rows.map(rowToEvent);
   const summaries = reviewSummaries([...new Set(events.map((e) => e.eventKey))]);
-  for (const e of events) e.reviews = summaries[e.eventKey] || { count: 0, avg: null };
+  for (const e of events) {
+    e.reviews = summaries[e.eventKey] || { count: 0, avg: null };
+    e.tags = computeTags(e);
+  }
   const user = currentUser(req);
   const mySaves = user
     ? db.prepare(`SELECT instance_id FROM saves WHERE user_id = ?`).all(user.id).map((r) => r.instance_id)
@@ -126,9 +131,9 @@ app.get('/api/upcoming', (req, res) => {
   const today = localDateStr();
   const until = localDateStr(new Date(Date.now() + days * 86400e3));
   const rows = db.prepare(`
-    SELECT * FROM events WHERE date >= ? AND date <= ?
+    SELECT * FROM events WHERE date >= ? AND date <= ? AND city = ?
     ORDER BY date ASC, all_day DESC, start_iso ASC, title ASC
-  `).all(today, until);
+  `).all(today, until, cityParam(req));
   let events = rows.map(rowToEvent);
   for (const e of events) e.tags = computeTags(e);
   if (def) events = events.filter((e) => e.tags.includes(tag));
@@ -147,8 +152,8 @@ app.get('/api/days', (req, res) => {
   const month = String(req.query.month || '');
   if (!/^\d{4}-\d{2}$/.test(month)) return res.status(400).json({ error: 'month=YYYY-MM required' });
   const rows = db.prepare(`
-    SELECT date, COUNT(*) AS count FROM events WHERE date LIKE ? GROUP BY date
-  `).all(`${month}-%`);
+    SELECT date, COUNT(*) AS count FROM events WHERE date LIKE ? AND city = ? GROUP BY date
+  `).all(`${month}-%`, cityParam(req));
   const days = {};
   for (const r of rows) days[r.date] = r.count;
   res.json({ month, days });

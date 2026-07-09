@@ -34,7 +34,13 @@ function starsHtml(avg) {
   return `<span class="stars">${'★'.repeat(full)}<span class="muted">${'★'.repeat(5 - full)}</span></span>`;
 }
 
+let curCity = localStorage.getItem('city') || 'Fayetteville';
+
 async function api(path, opts = {}) {
+  // Event-browsing endpoints are always scoped to the selected city.
+  if (/^\/api\/(events|days|upcoming)\b/.test(path)) {
+    path += `${path.includes('?') ? '&' : '?'}city=${encodeURIComponent(curCity)}`;
+  }
   const res = await fetch(path, {
     headers: { 'Content-Type': 'application/json' },
     ...opts,
@@ -43,6 +49,23 @@ async function api(path, opts = {}) {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
   return data;
+}
+
+function setCity(city) {
+  if (city === curCity) return;
+  curCity = city;
+  localStorage.setItem('city', city);
+  homeCache = null;
+  searchData = null;
+  drawCityBar();
+  route();
+  toast(`Now browsing ${city}.`);
+}
+
+function drawCityBar() {
+  document.querySelectorAll('.city-tab').forEach((b) => {
+    b.classList.toggle('active', b.dataset.city === curCity);
+  });
 }
 
 let toastTimer;
@@ -166,9 +189,24 @@ function bindSaveButtons(root) {
   });
 }
 
-// ---------- day view ----------
+// ---------- day view: category dropdowns above a pinned map ----------
 
-let dayState = { events: [], type: 'All', q: '' };
+const DAY_GROUPS = [
+  { key: 'razorbacks', label: '🐗 Razorbacks', color: '#9d2235', match: (e) => (e.tags || []).includes('razorbacks') },
+  { key: 'concerts', label: '🎸 Music & Nightlife', color: '#d6336c', match: (e) => (e.tags || []).includes('concerts') || e.types.includes('Nightlife') || e.types.includes('Live Music') },
+  { key: 'family', label: '👨‍👩‍👧 Family & Festivals', color: '#e8590c', match: (e) => (e.tags || []).includes('family') },
+  { key: 'outdoors', label: '⛰️ Outdoors', color: '#4a6741', match: (e) => (e.tags || []).includes('outdoors') },
+  { key: 'games', label: '🎲 Games, Food & Social', color: '#8a6d0f', match: (e) => e.types.some((t) => ['Games & Trivia', 'Food & Drink', 'Groups & Meetups', 'Community'].includes(t)) },
+  { key: 'campus', label: '🎓 Campus & Classes', color: '#47597a', match: (e) => e.source === 'University of Arkansas Calendar' || e.types.some((t) => ['Classes & Workshops', 'Business'].includes(t)) },
+  { key: 'city', label: '🏛 City & Everything Else', color: '#3d3a34', match: () => true },
+];
+const CITY_CENTERS = {
+  Fayetteville: [36.0626, -94.1574],
+  Springdale: [36.1867, -94.1288],
+  Rogers: [36.3320, -94.1185],
+};
+
+const dayView = { events: [], sel: null, markers: {}, map: null };
 
 async function renderDay(date) {
   app.innerHTML = `<div class="loading">Finding what's happening…</div>`;
@@ -178,67 +216,135 @@ async function renderDay(date) {
     events = data.events;
     mySaves = new Set(data.mySaves || []);
   } catch (e) { toast(e.message); }
-  dayState = { events, type: 'All', q: '' };
+  dayView.events = events;
+  dayView.sel = null;
+  dayView.markers = {};
 
-  const types = ['All', ...new Set(events.flatMap((e) => e.types))].slice(0, 12);
+  // Assign each event to its first matching dropdown group.
+  const grouped = new Map(DAY_GROUPS.map((g) => [g.key, []]));
+  for (const e of events) grouped.get(DAY_GROUPS.find((g) => g.match(e)).key).push(e);
+  const firstOpen = DAY_GROUPS.find((g) => grouped.get(g.key).length)?.key;
+
+  const pinned = events.filter((e) => e.lat != null && e.lng != null);
 
   app.innerHTML = `
     <div class="day-head">
       <div>
         <h1>${fmtDateLong(date)}</h1>
-        <p class="sub">${events.length ? `${events.length} event${events.length > 1 ? 's' : ''} in and around Fayetteville` : 'Nothing on the books yet for this day'}</p>
+        <p class="sub">${events.length ? `${events.length} event${events.length > 1 ? 's' : ''} in and around ${esc(curCity)} · tap an event to light it up on the map` : `Nothing on the books yet for this day in ${esc(curCity)}`}</p>
       </div>
       <div class="day-nav">
         <button class="btn btn-ghost" id="prevDay">← Prev day</button>
-        <button class="btn btn-ghost" id="calBtn">Calendar</button>
-        <button class="btn btn-ghost" id="mapBtn">🗺 Map</button>
+        <button class="btn btn-ghost" id="dayCalBtn">Calendar</button>
         <button class="btn btn-ghost" id="nextDay">Next day →</button>
       </div>
     </div>
-    <div class="filters">
-      ${types.map((t) => `<button class="chip${t === 'All' ? ' active' : ''}" data-type="${esc(t)}">${esc(t)}</button>`).join('')}
-      <input class="search-box" id="daySearch" placeholder="Search events this day…" />
+    <div class="acc-list" id="accList">
+      ${DAY_GROUPS.filter((g) => grouped.get(g.key).length).map((g) => {
+        const evs = grouped.get(g.key);
+        return `
+        <section class="acc-section${g.key === firstOpen ? ' open' : ''}" data-group="${g.key}">
+          <button class="acc-bar" style="border-left-color:${g.color}">
+            <span class="acc-label">${g.label}</span>
+            <span class="acc-count" style="background:${g.color}">${evs.length}</span>
+            <span class="acc-chev">▾</span>
+          </button>
+          <div class="acc-body">
+            ${evs.map((e) => `
+              <div class="acc-row" data-id="${esc(e.id)}">
+                <span class="acc-time">${e.allDay ? 'All day' : esc(shortTime(e))}</span>
+                <div class="acc-main">
+                  <strong>${esc(e.title)}</strong>
+                  <div class="acc-meta">${esc([e.venue || e.address, `via ${e.source}`].filter(Boolean).join(' · '))}</div>
+                </div>
+                ${priceHtml(e)}
+                <button class="acc-details" data-detail="${esc(e.id)}">Details</button>
+                ${saveButtonHtml(e.id)}
+              </div>`).join('')}
+          </div>
+        </section>`;
+      }).join('') || `<div class="empty-day"><h3>A quiet day (so far)</h3><p>Check nearby days — or take it as a sign to explore anyway.</p></div>`}
     </div>
-    <div class="event-list" id="eventList"></div>`;
+    ${events.length ? `
+    <div class="day-map-wrap">
+      <div id="dayMap"></div>
+      <p class="map-note">${pinned.length} of ${events.length} events have a map pin${events.length - pinned.length ? ' — the rest didn’t publish an address' : ''}. Grey pin = event · red pin = your selection.</p>
+    </div>` : ''}`;
 
   document.getElementById('prevDay').onclick = () => navigate(`#/day/${shiftDate(date, -1)}`);
   document.getElementById('nextDay').onclick = () => navigate(`#/day/${shiftDate(date, 1)}`);
-  document.getElementById('calBtn').onclick = () => navigate(`#/month/${date.slice(0, 7)}`);
-  document.getElementById('mapBtn').onclick = () => navigate(`#/map/${date}`);
-  document.getElementById('daySearch').oninput = (e) => { dayState.q = e.target.value.toLowerCase(); renderEventList(); };
-  app.querySelectorAll('.chip').forEach((chip) => {
-    chip.onclick = () => {
-      app.querySelectorAll('.chip').forEach((c) => c.classList.remove('active'));
-      chip.classList.add('active');
-      dayState.type = chip.dataset.type;
-      renderEventList();
+  document.getElementById('dayCalBtn').onclick = () => navigate(`#/month/${date.slice(0, 7)}`);
+
+  app.querySelectorAll('.acc-bar').forEach((bar) => {
+    bar.onclick = () => bar.closest('.acc-section').classList.toggle('open');
+  });
+  app.querySelectorAll('.acc-details').forEach((b) => {
+    b.onclick = (ev) => { ev.stopPropagation(); openEventModal(b.dataset.detail); };
+  });
+  app.querySelectorAll('.acc-row').forEach((row) => {
+    row.onclick = (ev) => {
+      if (ev.target.closest('a,[data-save],.acc-details')) return;
+      selectDayEvent(row.dataset.id);
     };
   });
-  renderEventList();
+  bindSaveButtons(app);
+
+  if (events.length && typeof L !== 'undefined') buildDayMap(pinned);
 }
 
-function renderEventList() {
-  const list = document.getElementById('eventList');
-  const { events, type, q } = dayState;
-  const filtered = events.filter((e) =>
-    (type === 'All' || e.types.includes(type)) &&
-    (!q || `${e.title} ${e.venue} ${e.description}`.toLowerCase().includes(q)));
+function buildDayMap(pinned) {
+  const map = L.map('dayMap').setView(CITY_CENTERS[curCity] || CITY_CENTERS.Fayetteville, 13);
+  dayView.map = map;
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19,
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+  }).addTo(map);
 
-  if (!filtered.length) {
-    list.innerHTML = `
-      <div class="empty-day">
-        <h3>${events.length ? 'No matches for that filter' : 'A quiet day (so far)'}</h3>
-        <p>${events.length ? 'Try clearing the search or picking another category.' : 'Check nearby days — or take it as a sign to explore downtown anyway.'}</p>
-      </div>`;
-    return;
+  const markers = [];
+  for (const e of pinned) {
+    const icon = L.divIcon({
+      className: 'pin-wrap',
+      html: `<div class="map-pin" id="pin-${esc(e.id)}"></div>`,
+      iconSize: [26, 26],
+      iconAnchor: [13, 24],
+      popupAnchor: [0, -22],
+    });
+    const m = L.marker([e.lat, e.lng], { icon }).addTo(map);
+    m.bindPopup(`
+      <div class="map-pop">
+        <strong>${esc(e.title)}</strong><br>
+        <span class="map-pop-time">${e.allDay ? 'All day' : esc(shortTime(e))}</span>
+        ${e.venue ? `<br>📍 ${esc(e.venue)}` : ''}
+        <div class="map-pop-dirs">${directionsButtonsHtml(e)}</div>
+        <button class="btn btn-primary map-pop-btn" data-open="${esc(e.id)}">Details</button>
+      </div>`);
+    m.on('click', () => selectDayEvent(e.id, { fromPin: true }));
+    dayView.markers[e.id] = m;
+    markers.push(m);
   }
-
-  list.innerHTML = filtered.map(eventCardHtml).join('');
-
-  list.querySelectorAll('.event-card').forEach((card) => {
-    card.onclick = () => openEventModal(card.dataset.id);
+  map.on('popupopen', (ev) => {
+    const btn = ev.popup.getElement().querySelector('[data-open]');
+    if (btn) btn.onclick = () => openEventModal(btn.dataset.open);
   });
-  bindSaveButtons(list);
+  if (markers.length) map.fitBounds(L.featureGroup(markers).getBounds().pad(0.25), { maxZoom: 14 });
+}
+
+function selectDayEvent(id, { fromPin = false } = {}) {
+  dayView.sel = id;
+  document.querySelectorAll('.acc-row').forEach((r) => r.classList.toggle('selected', r.dataset.id === id));
+  document.querySelectorAll('.map-pin').forEach((p) => p.classList.remove('red'));
+  const pin = document.getElementById(`pin-${id}`);
+  const marker = dayView.markers[id];
+  if (pin && marker) {
+    pin.classList.add('red');
+    if (!fromPin) {
+      dayView.map.panTo(marker.getLatLng());
+      marker.openPopup();
+      document.getElementById('dayMap').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  } else if (!fromPin) {
+    toast('This event didn’t publish an address — no pin, but Details has everything.');
+  }
 }
 
 function eventCardHtml(e) {
@@ -294,8 +400,12 @@ function catColor(tag) { return (HOME_TABS.find((t) => t.tag === tag) || HOME_TA
 
 function priceHtml(e) {
   if ((e.tags || []).includes('free')) return `<span class="row-price price-free">Free</span>`;
-  if (/\$\d/.test(e.cost || '')) return `<span class="row-price price-paid">${esc(e.cost)}</span>`;
-  if (e.ticketUrl) return `<span class="row-price price-paid">Tickets</span>`;
+  if (/\$\d/.test(e.cost || '')) {
+    return e.ticketUrl
+      ? `<a class="row-price price-paid" href="${esc(e.ticketUrl)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">${esc(e.cost)} →</a>`
+      : `<span class="row-price price-paid">${esc(e.cost)}</span>`;
+  }
+  if (e.ticketUrl) return `<a class="row-price price-paid" href="${esc(e.ticketUrl)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">Buy tickets →</a>`;
   return '';
 }
 
@@ -599,7 +709,9 @@ async function panelGeneric(wrap, tag) {
             <div class="gen-card" data-id="${esc(e.id)}">
               <strong class="gen-title">${esc(e.title)}</strong>
               <span class="gen-meta">${esc([`${fmtShort(e.date)}${e.allDay ? '' : ` ${shortTime(e)}`}`, e.venue || e.address].filter(Boolean).join(' · '))}</span>
-              <span class="gen-price" style="color:${cfg.accent}">${(e.tags || []).includes('free') ? 'Free' : /\$\d/.test(e.cost || '') ? esc(e.cost) : 'Tickets'}</span>
+              ${e.ticketUrl && !(e.tags || []).includes('free')
+                ? `<a class="gen-price" style="color:${cfg.accent}" href="${esc(e.ticketUrl)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">${/\$\d/.test(e.cost || '') ? `Buy tickets · ${esc(e.cost)}` : 'Buy tickets'} →</a>`
+                : `<span class="gen-price" style="color:${cfg.accent}">${(e.tags || []).includes('free') ? 'Free' : esc(e.cost || 'See event site')}</span>`}
             </div>`).join('')}
         </div>` : `<div class="empty-day"><h3>Nothing here yet</h3><p>Feeds refresh every 30 minutes.</p></div>`}
       </div>
@@ -1077,6 +1189,8 @@ async function runSearch(q) {
 document.getElementById('todayBtn').onclick = () => navigate(`#/day/${todayStr()}`);
 document.getElementById('calBtn').onclick = () => navigate(`#/month/${todayStr().slice(0, 7)}`);
 document.getElementById('myListBtn').onclick = () => navigate('#/mylist');
+document.querySelectorAll('.city-tab').forEach((b) => { b.onclick = () => setCity(b.dataset.city); });
+drawCityBar();
 
 const searchInput = document.getElementById('headerSearch');
 searchInput.oninput = () => {

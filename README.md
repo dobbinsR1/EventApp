@@ -1,8 +1,14 @@
 # Fayetteville Events
 
-A day-by-day guide to everything happening in and around Fayetteville, AR — for locals,
-new U of A students, and visiting families alike. Every day of the month is its own
-events page.
+A day-by-day guide to everything happening in and around Fayetteville, Springdale, and
+Rogers, AR — for locals, new U of A students, and visiting families alike. Every day of
+the month is its own events page, and each city gets its own page via the tabs at the
+top of the site.
+
+Day pages organize events into collapsible category bars (Razorbacks, Music &
+Nightlife, Family, Outdoors, Games & Social, Campus, City) above a city map where each
+located event is a faded grey pin — selecting an event turns its pin red. "Buy tickets"
+links go straight to the seller.
 
 ## Run it
 
