@@ -587,6 +587,35 @@ button { font-family: inherit; }
 }
 .checkin-note { font-size: 13px; color: var(--ink-soft); background: var(--bg); border-radius: 10px; padding: 12px 14px; }
 
+/* Taste quiz + For You */
+.quiz-progress {
+  text-transform: uppercase; letter-spacing: .14em; font-size: 11px; font-weight: 700;
+  color: #6f42c1; margin: 0 0 8px;
+}
+.quiz h2 { font-size: 24px; }
+.quiz-chips { display: flex; flex-wrap: wrap; gap: 9px; margin: 14px 0 22px; }
+.quiz-chip {
+  border: 1.5px solid var(--line); background: var(--surface); color: var(--ink);
+  border-radius: 999px; padding: 9px 17px; font-size: 14px; font-weight: 600;
+  cursor: pointer; transition: all .12s;
+}
+.quiz-chip:hover { border-color: #6f42c1; }
+.quiz-chip.on { background: #6f42c1; border-color: #6f42c1; color: #fff; }
+.quiz-actions { display: flex; align-items: center; gap: 10px; }
+.quiz-optin {
+  flex-direction: row !important; align-items: flex-start; gap: 10px !important;
+  background: #f3eefb; border: 1px solid #dcd0f2; border-radius: 10px; padding: 11px 13px;
+  font-weight: 500 !important; font-size: 12.5px !important; line-height: 1.45; cursor: pointer;
+}
+.quiz-optin input { margin-top: 2px; accent-color: #6f42c1; }
+.quiz-optin em { color: var(--ink-soft); }
+.foryou-cta {
+  background: linear-gradient(135deg, #f3eefb, #e9f2ec); border: 1px solid #dcd0f2;
+  border-radius: 16px; padding: 34px 30px; text-align: center;
+}
+.foryou-cta h2 { font-size: 26px; margin-bottom: 10px; }
+.foryou-cta p { color: var(--ink-soft); max-width: 520px; margin: 0 auto 18px; }
+
 /* Auth modal */
 .auth-tabs { display: flex; border-bottom: 1px solid var(--line); }
 .auth-tabs button {

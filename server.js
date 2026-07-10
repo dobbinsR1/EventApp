@@ -6,6 +6,7 @@ import { db, rowToEvent } from './lib/db.js';
 import { startSyncLoop, status as syncStatus } from './lib/aggregator.js';
 import { distanceMeters, localDateStr, CITIES } from './lib/util.js';
 import { computeTags, TAB_DEFS } from './lib/tags.js';
+import { INTEREST_KEYS, scoreEvent } from './lib/prefs.js';
 
 const cityParam = (req) => (CITIES.includes(req.query.city) ? req.query.city : 'Fayetteville');
 
@@ -86,7 +87,34 @@ app.post('/api/auth/logout', (req, res) => {
 
 app.get('/api/auth/me', (req, res) => {
   const user = currentUser(req);
-  res.json({ user: user ? { name: user.name, email: user.email } : null });
+  if (!user) return res.json({ user: null });
+  const prefs = db.prepare(`SELECT 1 FROM user_prefs WHERE user_id = ?`).get(user.id);
+  res.json({ user: { name: user.name, email: user.email, hasPrefs: !!prefs } });
+});
+
+// --- taste quiz (optional, powers the For You feed) --------------------------
+
+app.get('/api/prefs', (req, res) => {
+  const user = currentUser(req);
+  if (!user) return res.status(401).json({ error: 'Sign in first.' });
+  const row = db.prepare(`SELECT interests FROM user_prefs WHERE user_id = ?`).get(user.id);
+  res.json({ interests: row ? JSON.parse(row.interests) : null });
+});
+
+app.post('/api/prefs', (req, res) => {
+  const user = currentUser(req);
+  if (!user) return res.status(401).json({ error: 'Sign in first.' });
+  const interests = (Array.isArray(req.body?.interests) ? req.body.interests : [])
+    .filter((k) => INTEREST_KEYS.includes(k));
+  if (!interests.length) {
+    db.prepare(`DELETE FROM user_prefs WHERE user_id = ?`).run(user.id);
+    return res.json({ ok: true, interests: null });
+  }
+  db.prepare(`
+    INSERT INTO user_prefs (user_id, interests, updated_at) VALUES (?, ?, datetime('now'))
+    ON CONFLICT(user_id) DO UPDATE SET interests=excluded.interests, updated_at=datetime('now')
+  `).run(user.id, JSON.stringify(interests));
+  res.json({ ok: true, interests });
 });
 
 // --- events ------------------------------------------------------------------
@@ -127,7 +155,7 @@ app.get('/api/events', (req, res) => {
 app.get('/api/upcoming', (req, res) => {
   const tag = String(req.query.tag || '');
   const def = TAB_DEFS.find((d) => d.tag === tag);
-  const days = Math.min(Number(req.query.days) || def?.horizonDays || 14, 366);
+  const days = Math.min(Number(req.query.days) || def?.horizonDays || (tag === 'foryou' ? 30 : 14), 366);
   const today = localDateStr();
   const until = localDateStr(new Date(Date.now() + days * 86400e3));
   const rows = db.prepare(`
@@ -137,6 +165,19 @@ app.get('/api/upcoming', (req, res) => {
   let events = rows.map(rowToEvent);
   for (const e of events) e.tags = computeTags(e);
   if (def) events = events.filter((e) => e.tags.includes(tag));
+  if (tag === 'foryou') {
+    const user = currentUser(req);
+    const row = user && db.prepare(`SELECT interests FROM user_prefs WHERE user_id = ?`).get(user.id);
+    if (!row) {
+      return res.json({ events: [], needsPrefs: true, mySaves: [], tabs: TAB_DEFS.map(({ tag: t, label }) => ({ tag: t, label })) });
+    }
+    const interests = JSON.parse(row.interests);
+    events = events
+      .map((e) => ({ e, score: scoreEvent(e, interests) }))
+      .filter((x) => x.score > 0)
+      .sort((a, b) => a.e.date.localeCompare(b.e.date) || b.score - a.score)
+      .map((x) => x.e);
+  }
   const limit = Math.min(Number(req.query.limit) || 80, 500);
   events = events.slice(0, limit);
   const summaries = reviewSummaries([...new Set(events.map((e) => e.eventKey))]);

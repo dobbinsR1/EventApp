@@ -57,6 +57,12 @@ npm start          # http://localhost:4180
 - **My List** — signed-in users can save events (☆ Save on any card, map popup, or
   event page) and find them again under ★ My List, grouped by date, with past saves
   kept for reference.
+- **Taste quiz → For You feed** — at sign-up, an optional checkbox ("Curate my feed")
+  offers three quick questions: what you love doing, what sounds delicious, and your
+  perfect night out. Answers map to interest keys (`lib/prefs.js`) that score events;
+  a ✨ For You tab then shows a personalized month of events. Fully skippable, editable
+  anytime from the tab, and never required to sign up. Signed-in users who skipped it
+  see a gentle CTA in the For You tab instead.
 - **Attendee-only reviews** — anyone can create an account, but you can only review an
   event you checked in at:
   - If the venue's coordinates are known, check-in verifies your phone's location is

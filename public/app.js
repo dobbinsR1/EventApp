@@ -377,6 +377,110 @@ function eventCardHtml(e) {
 
 // ---------- home page (design: "Fayetteville Events Site") ----------
 
+// ---------- taste quiz (optional at sign-up) ----------
+
+const QUIZ_STEPS = [
+  {
+    q: 'What do you love doing?',
+    hint: 'Pick as many as you like',
+    options: [
+      { k: 'live_music', label: '🎸 Live music & shows' },
+      { k: 'razorbacks', label: '🐗 Razorback game days' },
+      { k: 'outdoors', label: '⛰️ Trails, lakes & rivers' },
+      { k: 'games', label: '🎲 Game nights & trivia' },
+      { k: 'arts', label: '🎭 Arts & theatre' },
+      { k: 'classes', label: '🛠 Classes & workshops' },
+      { k: 'family', label: '🎡 Family outings' },
+      { k: 'festivals', label: '🎪 Festivals & markets' },
+      { k: 'community', label: '🤝 Community & meetups' },
+    ],
+  },
+  {
+    q: 'What sounds delicious?',
+    hint: 'We’ll surface the tasty stuff',
+    options: [
+      { k: 'food_markets', label: '🌮 Food trucks & markets' },
+      { k: 'beer', label: '🍺 Breweries & craft beer' },
+      { k: 'coffee', label: '☕ Coffee shops' },
+      { k: 'cocktails', label: '🍷 Wine & cocktails' },
+      { k: 'foodie', label: '🍽 Foodie dinners & pop-ups' },
+    ],
+  },
+  {
+    q: 'Your perfect night out?',
+    hint: 'Dream a little',
+    options: [
+      { k: 'live_music', k2: 'nightlife', label: '🎶 Concert under the lights' },
+      { k: 'nightlife', k2: 'beer', label: '🍻 Dickson Street crawl' },
+      { k: 'arts', k2: 'foodie', label: '🎭 Dinner and a show' },
+      { k: 'games', label: '🎲 Game night with friends' },
+      { k: 'outdoors', label: '🌄 Sunset on a trail' },
+      { k: 'razorbacks', label: '🏟 Game day at the stadium' },
+      { k: 'family', label: '🧒 Family adventure' },
+    ],
+  },
+];
+
+function openTasteQuiz(preselected = []) {
+  let step = 0;
+  const picked = new Set(preselected);
+
+  const draw = () => {
+    const s = QUIZ_STEPS[step];
+    modalShell(`
+      <div class="modal-body quiz">
+        <p class="quiz-progress">Curate my feed · ${step + 1} of ${QUIZ_STEPS.length}</p>
+        <h2>${s.q}</h2>
+        <p class="review-explain">${s.hint} — you can skip this and still use everything.</p>
+        <div class="quiz-chips">
+          ${s.options.map((o, i) => {
+            const on = picked.has(o.k) && (!o.k2 || picked.has(o.k2));
+            return `<button class="quiz-chip${on ? ' on' : ''}" data-i="${i}">${o.label}</button>`;
+          }).join('')}
+        </div>
+        <div class="quiz-actions">
+          <button class="btn btn-ghost" id="quizSkip">${step < QUIZ_STEPS.length - 1 ? 'Skip' : 'Skip this one'}</button>
+          <span style="flex:1"></span>
+          ${step > 0 ? '<button class="btn btn-ghost" id="quizBack">← Back</button>' : ''}
+          <button class="btn btn-primary" id="quizNext">${step < QUIZ_STEPS.length - 1 ? 'Next →' : '✨ Save my tastes'}</button>
+        </div>
+      </div>`);
+
+    modalRoot.querySelectorAll('.quiz-chip').forEach((chip) => {
+      chip.onclick = () => {
+        const o = s.options[Number(chip.dataset.i)];
+        const on = chip.classList.toggle('on');
+        for (const k of [o.k, o.k2].filter(Boolean)) {
+          if (on) picked.add(k); else picked.delete(k);
+        }
+      };
+    });
+    const advance = () => { if (step < QUIZ_STEPS.length - 1) { step += 1; draw(); } else save(); };
+    document.getElementById('quizSkip').onclick = advance;
+    document.getElementById('quizNext').onclick = advance;
+    const back = document.getElementById('quizBack');
+    if (back) back.onclick = () => { step -= 1; draw(); };
+  };
+
+  const save = async () => {
+    try {
+      const r = await api('/api/prefs', { method: 'POST', body: { interests: [...picked] } });
+      me.hasPrefs = !!r.interests;
+      homeCache = null;
+      closeModal();
+      if (r.interests) {
+        homeTab = 'foryou';
+        toast('✨ Tastes saved — your For You feed is live.');
+      } else {
+        toast('No worries — you can set tastes anytime from the For You tab.');
+      }
+      if (!location.hash || location.hash === '#/') renderHome(); else navigate('#/');
+    } catch (e) { toast(e.message); }
+  };
+
+  draw();
+}
+
 const HOME_TABS = [
   { tag: 'all', label: 'Everything', color: '#3d3a34' },
   { tag: 'razorbacks', label: '🐗 Razorbacks', color: '#9d2235' },
@@ -392,11 +496,17 @@ const TAG_SOFT = {
 };
 const CAT_ORDER = ['razorbacks', 'concerts', 'outdoors', 'family', 'free', 'tickets'];
 
+const FORYOU_TAB = { tag: 'foryou', label: '✨ For You', color: '#6f42c1' };
+const homeTabs = () => (me ? [FORYOU_TAB, ...HOME_TABS] : HOME_TABS);
+
 function catOf(e) {
   for (const t of CAT_ORDER) if ((e.tags || []).includes(t)) return t;
   return 'all';
 }
-function catColor(tag) { return (HOME_TABS.find((t) => t.tag === tag) || HOME_TABS[0]).color; }
+function catColor(tag) {
+  if (tag === 'foryou') return FORYOU_TAB.color;
+  return (HOME_TABS.find((t) => t.tag === tag) || HOME_TABS[0]).color;
+}
 
 function priceHtml(e) {
   if ((e.tags || []).includes('free')) return `<span class="row-price price-free">Free</span>`;
@@ -492,7 +602,7 @@ async function renderHome() {
         </div>`).join('')}
     </div>
     <div class="pill-row" id="pillRow">
-      ${HOME_TABS.map((t) => `<button class="pill" data-tab="${t.tag}">${t.label}</button>`).join('')}
+      ${homeTabs().map((t) => `<button class="pill" data-tab="${t.tag}">${t.label}</button>`).join('')}
     </div>
     <div class="panel-wrap" id="panelWrap"><div class="loading">Loading what's happening…</div></div>`;
 
@@ -528,11 +638,55 @@ async function loadHomeTab(tag) {
   wrap.innerHTML = `<div class="loading">Loading…</div>`;
   try {
     if (tag === 'all') await panelEverything(wrap);
+    else if (tag === 'foryou') await panelForYou(wrap);
     else if (tag === 'razorbacks') await panelRazorbacks(wrap);
     else if (tag === 'outdoors') await panelOutdoors(wrap);
     else if (tag === 'concerts') await panelConcerts(wrap);
     else await panelGeneric(wrap, tag);
   } catch (e) { toast(e.message); }
+}
+
+// --- For You: curated by the taste quiz
+async function panelForYou(wrap) {
+  const data = await api('/api/upcoming?tag=foryou');
+  mySaves = new Set(data.mySaves || []);
+
+  if (data.needsPrefs) {
+    wrap.innerHTML = `
+      <div class="panel-inner">
+        <div class="foryou-cta">
+          <h2>✨ A feed that knows what you're into</h2>
+          <p>Answer three quick questions — what you love doing, what sounds delicious, and your
+          perfect night out — and this tab becomes your personal ${esc(curCity)} lineup.
+          Totally optional, takes about 20 seconds, editable anytime.</p>
+          <button class="btn btn-primary btn-lg" id="startQuiz">Answer 3 quick questions</button>
+        </div>
+      </div>`;
+    document.getElementById('startQuiz').onclick = () => openTasteQuiz();
+    return;
+  }
+
+  const byDate = {};
+  for (const e of data.events) (byDate[e.date] ??= []).push(e);
+  wrap.innerHTML = `
+    <div class="panel-inner">
+      <div class="panel-head">
+        <h2 style="color:${FORYOU_TAB.color}">✨ For You in ${esc(curCity)}</h2>
+        <button class="btn btn-ghost" id="editTastes" style="border-radius:999px">Edit my tastes</button>
+      </div>
+      <p class="gen-sub">Curated from your quiz answers over the next month — the stars you save teach us nothing yet, but the quiz does. Update it whenever your mood changes.</p>
+      ${data.events.length ? Object.entries(byDate).map(([date, evs]) => `
+        <h3 class="list-date"><a href="#/day/${date}">${fmtDateLong(date)}</a></h3>
+        <div class="row-list" style="margin-bottom:16px">${evs.map((e) => evRowHtml(e)).join('')}</div>`).join('')
+      : `<div class="empty-day"><h3>Nothing matching your tastes in the next month</h3><p>Try adding a few more interests — or browse Everything.</p></div>`}
+    </div>`;
+  document.getElementById('editTastes').onclick = async () => {
+    try {
+      const { interests } = await api('/api/prefs');
+      openTasteQuiz(interests || []);
+    } catch (e) { toast(e.message); }
+  };
+  bindPanelEvents(wrap);
 }
 
 // --- Everything: "This weekend" photo cards + "Also this week" rows
@@ -1077,6 +1231,12 @@ function openAuthModal() {
       ${mode === 'register' ? `<label>Display name<input id="authName" placeholder="How reviews will show your name" /></label>` : ''}
       <label>Email<input id="authEmail" type="email" placeholder="you@example.com" /></label>
       <label>Password<input id="authPass" type="password" placeholder="${mode === 'register' ? 'At least 8 characters' : 'Your password'}" /></label>
+      ${mode === 'register' ? `
+      <label class="quiz-optin">
+        <input type="checkbox" id="authQuizOpt" />
+        <span>✨ <strong>Curate my feed</strong> — ask me 3 quick questions about what I like to do,
+        eat, and my perfect night out. <em>Optional — it only helps us tailor your experience.</em></span>
+      </label>` : ''}
       <p class="form-error" id="authErr"></p>
       <button class="btn btn-primary btn-lg" id="authSubmit">${mode === 'register' ? 'Create account' : 'Sign in'}</button>
     </div>`;
@@ -1100,6 +1260,7 @@ function openAuthModal() {
           password: document.getElementById('authPass').value,
         };
         if (mode === 'register') body.name = document.getElementById('authName').value;
+        const wantsQuiz = mode === 'register' && document.getElementById('authQuizOpt')?.checked;
         const r = await api(`/api/auth/${mode === 'register' ? 'register' : 'login'}`, { method: 'POST', body });
         me = r.user;
         homeCache = null;
@@ -1107,6 +1268,7 @@ function openAuthModal() {
         closeModal();
         route(); // re-fetch current page with the session (saved states etc.)
         toast(`Welcome${mode === 'register' ? '' : ' back'}, ${me.name}!`);
+        if (wantsQuiz) setTimeout(() => openTasteQuiz(), 400);
       } catch (e) { err.textContent = e.message; }
     };
     wrap().querySelectorAll('input').forEach((i) => {
