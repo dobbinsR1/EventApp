@@ -25,6 +25,15 @@
 
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; }
+
+/* Keyboard accessibility (gov/park-site pattern) */
+:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; border-radius: 4px; }
+.skip-link {
+  position: absolute; left: -9999px; top: 0; z-index: 100;
+  background: var(--ink); color: #fff; padding: 10px 18px; border-radius: 0 0 10px 0;
+  font-weight: 700; text-decoration: none;
+}
+.skip-link:focus { left: 0; }
 body {
   background: linear-gradient(180deg, var(--bg) 0%, var(--bg-deep) 100%) fixed;
   color: var(--ink);
@@ -164,6 +173,21 @@ button { font-family: inherit; }
 .panel-head h2 { font-size: 24px; }
 .panel-head a { font-size: 14px; font-weight: 600; text-decoration: none; }
 
+/* Quick date chips + result count (state-park "plan your visit" pattern) */
+.quick-dates {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 20px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 999px;
+  padding: 8px 16px;
+}
+.quick-label { font-size: 12.5px; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-soft); }
+.quick-chip {
+  border: 1px solid var(--line); border-radius: 999px; padding: 4px 13px;
+  font-size: 13px; font-weight: 600; text-decoration: none; color: var(--ink);
+  transition: all .15s;
+}
+.quick-chip:hover { border-color: var(--accent); color: var(--accent); }
+.quick-count { margin-left: auto; font-size: 12.5px; color: var(--ink-soft); }
+
 /* Weekend photo cards */
 .wk-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
 .wk-card {
@@ -187,8 +211,8 @@ button { font-family: inherit; }
 }
 .ev-row:hover { border-color: var(--ink); }
 .row-when {
-  font-size: 12px; font-weight: 800; border-radius: 10px; padding: 8px 12px;
-  text-align: center; line-height: 1.2; min-width: 56px; white-space: pre-line;
+  font-size: 11.5px; font-weight: 800; border-radius: 10px; padding: 8px 10px;
+  text-align: center; line-height: 1.3; min-width: 84px; white-space: pre-line;
 }
 .row-main { flex: 1; min-width: 0; }
 .row-title { font-size: 15px; font-weight: 700; }
@@ -456,6 +480,12 @@ button { font-family: inherit; }
 .save-btn.saved { background: var(--gold-soft); border-color: var(--gold); color: var(--gold-ink); }
 
 /* Day view: category dropdowns above the map */
+.acc-tools { display: flex; gap: 8px; justify-content: flex-end; margin: 14px 0 -4px; }
+.acc-toggle-all {
+  border: none; background: transparent; color: var(--ink-soft); font-size: 12.5px;
+  font-weight: 600; cursor: pointer; text-decoration: underline; padding: 4px 6px;
+}
+.acc-toggle-all:hover { color: var(--accent); }
 .acc-list { display: flex; flex-direction: column; gap: 10px; margin: 16px 0 20px; }
 .acc-section {
   background: var(--surface); border: 1px solid var(--line); border-radius: 14px;

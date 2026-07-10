@@ -332,6 +332,37 @@ app.post('/api/reviews', (req, res) => {
   res.json({ ok: true });
 });
 
+// --- add-to-calendar (.ics) ------------------------------------------------------
+
+app.get('/api/event/:id/ics', (req, res) => {
+  const row = db.prepare(`SELECT * FROM events WHERE id = ?`).get(req.params.id);
+  if (!row) return res.status(404).json({ error: 'Event not found.' });
+  const e = rowToEvent(row);
+  const icsEsc = (s) => String(s || '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n');
+  const stamp = (iso, fallbackDate) => {
+    if (!iso) return `${fallbackDate.replace(/-/g, '')}`;
+    const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/);
+    return m ? `${m[1]}${m[2]}${m[3]}T${m[4]}${m[5]}00` : fallbackDate.replace(/-/g, '');
+  };
+  const lines = [
+    'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Fayetteville Events//EN',
+    'BEGIN:VEVENT',
+    `UID:${e.id}@fayetteville-events`,
+    e.allDay
+      ? `DTSTART;VALUE=DATE:${e.date.replace(/-/g, '')}`
+      : `DTSTART;TZID=America/Chicago:${stamp(e.startIso, e.date)}`,
+    ...(e.endIso && !e.allDay ? [`DTEND;TZID=America/Chicago:${stamp(e.endIso, e.date)}`] : []),
+    `SUMMARY:${icsEsc(e.title)}`,
+    `LOCATION:${icsEsc([e.venue, e.address].filter(Boolean).join(', '))}`,
+    `DESCRIPTION:${icsEsc(`${(e.description || '').slice(0, 400)}\n\n${e.url}`)}`,
+    ...(e.url ? [`URL:${e.url}`] : []),
+    'END:VEVENT', 'END:VCALENDAR',
+  ];
+  res.setHeader('Content-Type', 'text/calendar; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="${e.id}.ics"`);
+  res.send(lines.join('\r\n'));
+});
+
 // --- misc ----------------------------------------------------------------------
 
 app.get('/api/status', (_req, res) => res.json(syncStatus));

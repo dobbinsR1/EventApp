@@ -239,12 +239,17 @@ async function renderDay(date) {
         <button class="btn btn-ghost" id="nextDay">Next day →</button>
       </div>
     </div>
+    ${events.length ? `
+    <div class="acc-tools">
+      <button class="acc-toggle-all" id="expandAll">Expand all</button>
+      <button class="acc-toggle-all" id="collapseAll">Collapse all</button>
+    </div>` : ''}
     <div class="acc-list" id="accList">
       ${DAY_GROUPS.filter((g) => grouped.get(g.key).length).map((g) => {
         const evs = grouped.get(g.key);
         return `
         <section class="acc-section${g.key === firstOpen ? ' open' : ''}" data-group="${g.key}">
-          <button class="acc-bar" style="border-left-color:${g.color}">
+          <button class="acc-bar" style="border-left-color:${g.color}" aria-expanded="${g.key === firstOpen}">
             <span class="acc-label">${g.label}</span>
             <span class="acc-count" style="background:${g.color}">${evs.length}</span>
             <span class="acc-chev">▾</span>
@@ -276,8 +281,19 @@ async function renderDay(date) {
   document.getElementById('dayCalBtn').onclick = () => navigate(`#/month/${date.slice(0, 7)}`);
 
   app.querySelectorAll('.acc-bar').forEach((bar) => {
-    bar.onclick = () => bar.closest('.acc-section').classList.toggle('open');
+    bar.onclick = () => {
+      const open = bar.closest('.acc-section').classList.toggle('open');
+      bar.setAttribute('aria-expanded', String(open));
+    };
   });
+  const setAll = (open) => app.querySelectorAll('.acc-section').forEach((s) => {
+    s.classList.toggle('open', open);
+    s.querySelector('.acc-bar').setAttribute('aria-expanded', String(open));
+  });
+  const expandAll = document.getElementById('expandAll');
+  if (expandAll) expandAll.onclick = () => setAll(true);
+  const collapseAll = document.getElementById('collapseAll');
+  if (collapseAll) collapseAll.onclick = () => setAll(false);
   app.querySelectorAll('.acc-details').forEach((b) => {
     b.onclick = (ev) => { ev.stopPropagation(); openEventModal(b.dataset.detail); };
   });
@@ -529,6 +545,11 @@ function shortTime(e) {
   return e.startTime.replace(':00 ', ' ');
 }
 
+function shortDate(dateStr) {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }).toUpperCase();
+}
+
 function evRowHtml(e, cls = 'ev-row') {
   const cat = catOf(e);
   const whenStyle = cls === 'stage-row'
@@ -537,7 +558,7 @@ function evRowHtml(e, cls = 'ev-row') {
   const meta = [e.venue || e.address, `via ${e.source}`].filter(Boolean).join(' · ');
   return `
     <div class="${cls}" data-id="${esc(e.id)}">
-      <span class="row-when${cls === 'stage-row' ? ' stage-when' : ''}" style="${whenStyle}">${DOW3[dowOf(e.date)]}\n${esc(shortTime(e))}</span>
+      <span class="row-when${cls === 'stage-row' ? ' stage-when' : ''}" style="${whenStyle}">${DOW3[dowOf(e.date)]} ${shortDate(e.date)}\n${esc(shortTime(e))}</span>
       <div class="row-main">
         <div class="row-title">${esc(e.title)}</div>
         <div class="row-meta">${esc(meta)}</div>
@@ -705,6 +726,14 @@ async function panelEverything(wrap) {
 
   wrap.innerHTML = `
     <div class="panel-inner">
+      <div class="quick-dates">
+        <span class="quick-label">Jump to:</span>
+        <a class="quick-chip" href="#/day/${today}">Today</a>
+        <a class="quick-chip" href="#/day/${shiftDate(today, 1)}">Tomorrow</a>
+        <a class="quick-chip" href="#/day/${sat}">This weekend</a>
+        <a class="quick-chip" href="#/month/${today.slice(0, 7)}">Full calendar</a>
+        <span class="quick-count">Showing ${events.length} events over the next two weeks in ${esc(curCity)}</span>
+      </div>
       <div class="panel-head">
         <h2>This weekend</h2>
         <a href="#/day/${sat}">See all of Sat &amp; Sun →</a>
@@ -1022,9 +1051,9 @@ function drawMyList() {
     <div class="mylist-grid">
       <div class="minical">
         <div class="minical-head">
-          <button class="minical-nav" id="mcPrev">‹</button>
+          <button class="minical-nav" id="mcPrev" aria-label="Previous month">‹</button>
           <strong>${monthName}</strong>
-          <button class="minical-nav" id="mcNext">›</button>
+          <button class="minical-nav" id="mcNext" aria-label="Next month">›</button>
         </div>
         <div class="minical-dow">${['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map((d) => `<span>${d}</span>`).join('')}</div>
         <div class="minical-days">${cells}</div>
@@ -1069,7 +1098,7 @@ function modalShell(inner) {
   modalRoot.innerHTML = `
     <div class="modal-overlay" id="overlay">
       <div class="modal">
-        <button class="modal-close" id="modalClose">✕</button>
+        <button class="modal-close" id="modalClose" aria-label="Close">✕</button>
         ${inner}
       </div>
     </div>`;
@@ -1104,6 +1133,7 @@ async function openEventModal(id) {
       <div class="detail-actions">
         ${ev.url ? `<a class="btn btn-primary btn-lg" href="${esc(ev.url)}" target="_blank" rel="noopener" style="text-decoration:none">Visit event site →</a>` : ''}
         ${ev.ticketUrl && ev.ticketUrl !== ev.url ? `<a class="btn btn-ghost btn-lg" href="${esc(ev.ticketUrl)}" target="_blank" rel="noopener" style="text-decoration:none">Tickets</a>` : ''}
+        <a class="btn btn-ghost btn-lg" href="/api/event/${encodeURIComponent(ev.id)}/ics" download style="text-decoration:none" title="Downloads an .ics file for Apple/Google/Outlook calendars">📅 Add to calendar</a>
         ${saveButtonHtml(ev.id)}
       </div>
       ${ev.address || ev.venue || ev.lat != null ? `

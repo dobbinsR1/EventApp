@@ -11,8 +11,9 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" defer></script>
 </head>
 <body>
+  <a class="skip-link" href="#app">Skip to events</a>
   <header class="site-header">
-    <nav class="city-bar" id="cityBar">
+    <nav class="city-bar" id="cityBar" aria-label="Choose your city">
       <button class="city-tab" data-city="Fayetteville">Fayetteville</button>
       <button class="city-tab" data-city="Springdale">Springdale</button>
       <button class="city-tab" data-city="Rogers">Rogers</button>
@@ -28,7 +29,7 @@
           <div class="search-pop" id="searchPop" hidden></div>
         </span>
         <button class="btn btn-ghost" id="todayBtn">Today</button>
-        <button class="btn btn-ghost" id="calBtn" title="Browse the month calendar">📅</button>
+        <button class="btn btn-ghost" id="calBtn" title="Browse the month calendar" aria-label="Browse the month calendar">📅</button>
         <button class="btn btn-ghost btn-mylist" id="myListBtn">★ My List</button>
         <span id="authArea"></span>
       </div>
